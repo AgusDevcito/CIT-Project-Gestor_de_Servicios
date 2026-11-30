@@ -9,6 +9,8 @@ import { PasswordField } from "./PasswordField";
 
 interface LoginLocationState {
   sessionExpired?: boolean;
+  authRequiredMessage?: string;
+  from?: string;
 }
 
 export const Login = () => {
@@ -19,7 +21,10 @@ export const Login = () => {
   const { login } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
-  const sessionExpired = Boolean((location.state as LoginLocationState | null)?.sessionExpired);
+  const locationState = location.state as LoginLocationState | null;
+  const sessionExpired = Boolean(locationState?.sessionExpired);
+  const authRequiredMessage = locationState?.authRequiredMessage ?? "";
+  const redirectTarget = locationState?.from || "/";
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -28,7 +33,7 @@ export const Login = () => {
 
     try {
       await login(username, password);
-      navigate("/", { replace: true });
+      navigate(redirectTarget, { replace: true });
     } catch (err) {
       setError(getApiError(err, "No se pudo iniciar sesión."));
     } finally {
@@ -59,6 +64,12 @@ export const Login = () => {
             </div>
           )}
 
+          {!sessionExpired && authRequiredMessage && !error && (
+            <div role="status" className="warning-badge">
+              {authRequiredMessage}
+            </div>
+          )}
+
           {error && (
             <div role="alert" className="error-badge">
               {error}
@@ -67,7 +78,7 @@ export const Login = () => {
 
           <div className="field">
             <label htmlFor="login-username" className="field-label">
-              Nombre de usuario
+              Usuario o correo electrónico
             </label>
             <div className="input-wrap">
               <svg
@@ -84,7 +95,7 @@ export const Login = () => {
                 name="username"
                 required
                 autoComplete="username"
-                placeholder="Ej.: juan.perez"
+                placeholder="Ej.: juan.perez o nombre@ejemplo.com"
                 className="input-field"
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
@@ -101,6 +112,15 @@ export const Login = () => {
             value={password}
             onChange={(e) => setPassword(e.target.value)}
           />
+
+          <div className="text-right">
+            <Link
+              to="/recuperar-password"
+              className="text-xs font-medium text-cit-accent-emphasis hover:underline"
+            >
+              ¿Olvidaste tu contraseña?
+            </Link>
+          </div>
 
           <div className="btn-group">
             <button type="submit" className="button1" disabled={loading}>

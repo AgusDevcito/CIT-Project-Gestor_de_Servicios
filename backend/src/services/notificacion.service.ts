@@ -1,3 +1,5 @@
+import { Op } from "sequelize";
+import { ROL } from "../constants/roles.js";
 import {
     forbiddenError,
     notFoundError,
@@ -242,6 +244,51 @@ export const notificarATodosLosUsuarios = async (
     }
 
     return resultados;
+};
+
+export const notificarAPersonalCIT = async (
+    params: Omit<CrearNotificacionParams, "userId"> & {
+        excludeUserId?: number;
+    },
+) => {
+    const personal = await User.findAll({
+        where: {
+            isActive: true,
+            role: { [Op.in]: [ROL.CIT, ROL.ADMIN] },
+            email: {
+                [Op.and]: [
+                    { [Op.notILike]: "%@cit.test" },
+                    { [Op.notILike]: "%@anon.citio.local" },
+                ],
+            },
+        },
+        attributes: ["id"],
+    });
+
+    const destinatarios = personal.filter(
+        (u) => !(params.excludeUserId && u.id === params.excludeUserId),
+    );
+
+    const settled = await Promise.allSettled(
+        destinatarios.map((u) =>
+            crearNotificacionParaUsuario({
+                userId: u.id,
+                tipo: params.tipo,
+                titulo: params.titulo,
+                mensaje: params.mensaje,
+                enlace: params.enlace,
+                referencia_tipo: params.referencia_tipo,
+                referencia_id: params.referencia_id,
+            }),
+        ),
+    );
+
+    return settled
+        .filter(
+            (r): r is PromiseFulfilledResult<Notificacion | null> =>
+                r.status === "fulfilled" && Boolean(r.value),
+        )
+        .map((r) => r.value as Notificacion);
 };
 
 export const emitirAnuncioPlataforma = async (input: {

@@ -1,11 +1,9 @@
-import fs from "node:fs";
 import path from "node:path";
 import type { Request, Response } from "express";
 import { getAuthUser } from "../middlewares/auth.middleware.js";
 import * as propuestaService from "../services/propuesta.service.js";
+import * as storageService from "../services/storage.service.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
-
-const uploadDir = path.resolve("uploads");
 
 export const crearPropuesta = asyncHandler(async (req: Request, res: Response) => {
     const user = getAuthUser(req);
@@ -58,14 +56,15 @@ export const descargarDocumentoPropuesta = asyncHandler(
             return;
         }
 
-        const resolvedPath = path.resolve(uploadDir, safeFilename);
-        if (!resolvedPath.startsWith(uploadDir) || !fs.existsSync(resolvedPath)) {
+        const stored = await storageService.readStoredFile(safeFilename);
+        if (!stored) {
             res.status(404).json({ msg: "El documento solicitado no existe." });
             return;
         }
 
         res.setHeader("X-Content-Type-Options", "nosniff");
-        res.sendFile(resolvedPath);
+        res.setHeader("Content-Type", stored.contentType);
+        res.send(stored.buffer);
     },
 );
 

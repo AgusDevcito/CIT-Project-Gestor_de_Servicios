@@ -20,13 +20,13 @@ Plataforma web para conectar a productores y entidades del sector agropecuario c
 ### Usuarios, autenticación y perfiles
 
 - Registro público de usuarios con rol `user`; el registro no debe permitir asignarse roles privilegiados.
-- Inicio y cierre de sesión con JWT, admitido mediante cookie y/o encabezado HTTP de autorización, según el flujo.
+- Inicio y cierre de sesión con JWT mediante encabezado HTTP `Authorization: Bearer <token>`.
 - Recuperación y cambio de contraseña.
 - Consulta y actualización de perfil, con controles de acceso para el propio usuario y administración.
 - Consulta y administración de usuarios y roles desde rutas protegidas.
 - Roles definidos en el backend: `user`, `cit` y `admin`.
 
-Las rutas principales están en [`backend/src/routes/auth.routes.ts`](backend/src/routes/auth.routes.ts), [`backend/src/routes/profile.routes.ts`](backend/src/routes/profile.routes.ts) y [`backend/src/routes/user.routes.ts`](backend/src/routes/user.routes.ts). El estado de autenticación de la aplicación web se administra desde [`frontend/src/context/AuthContext.jsx`](frontend/src/context/AuthContext.jsx).
+Las rutas principales están en [`backend/src/routes/auth.routes.ts`](backend/src/routes/auth.routes.ts), [`backend/src/routes/profile.routes.ts`](backend/src/routes/profile.routes.ts) y [`backend/src/routes/user.routes.ts`](backend/src/routes/user.routes.ts). El estado de autenticación de la aplicación web se administra desde [`frontend/src/context/AuthContext.tsx`](frontend/src/context/AuthContext.tsx).
 
 ### Servicios, solicitudes y propuestas
 
@@ -75,7 +75,7 @@ La aplicación React dispone de vistas para:
 - Perfil.
 - Registro e inicio de sesión.
 
-Las rutas se configuran en [`frontend/src/App.jsx`](frontend/src/App.jsx). Los servicios HTTP del cliente están en [`frontend/src/services/`](frontend/src/services/), y [`frontend/src/components/ProtectedRoute.jsx`](frontend/src/components/ProtectedRoute.jsx) protege las rutas autenticadas.
+Las rutas se configuran en [`frontend/src/App.tsx`](frontend/src/App.tsx). Los servicios HTTP del cliente están en [`frontend/src/services/`](frontend/src/services/), y [`frontend/src/components/ProtectedRoute.tsx`](frontend/src/components/ProtectedRoute.tsx) protege las rutas autenticadas.
 
 ## Arquitectura
 
@@ -98,9 +98,9 @@ El backend organiza el código en rutas, controladores, servicios, repositorios 
 
 Las dependencias declaradas actualmente incluyen:
 
-- **Backend:** Node.js, TypeScript, Express, Sequelize, PostgreSQL (`pg`), JWT (`jsonwebtoken`), bcrypt, Multer, `file-type`, CORS, `cookie-parser` y `dotenv`.
-- **Frontend:** React, React DOM, React Router DOM, Vite, Axios y Tailwind CSS.
-- **Pruebas y calidad:** pruebas del backend con el ejecutor de pruebas de Node mediante `tsx`; `oxlint` en el frontend.
+- **Backend:** Node.js, TypeScript, Express, Sequelize, PostgreSQL (`pg`), JWT (`jsonwebtoken`), bcrypt, Multer, `file-type`, CORS, `nodemailer` y `dotenv`.
+- **Frontend:** React, React DOM, React Router DOM, TypeScript, Vite, Axios y Tailwind CSS.
+- **Pruebas y calidad:** pruebas del backend con el ejecutor de pruebas de Node mediante `tsx`; `vitest`, Testing Library y `oxlint` en el frontend.
 - **Operación:** Docker Compose, Nginx y Prometheus. También hay archivos de despliegue/documentación para Grafana, CI y tareas de mantenimiento.
 
 Para más detalle sobre las tecnologías planeadas y su uso, consultá [`TECNOLOGIAS.md`](TECNOLOGIAS.md). Las dependencias instaladas y los scripts están declarados en [`backend/package.json`](backend/package.json) y [`frontend/package.json`](frontend/package.json).
@@ -190,6 +190,8 @@ Desde `frontend/`:
 
 ```powershell
 npm run lint
+npm run typecheck
+npm test
 npm run build
 ```
 
@@ -210,7 +212,8 @@ El backend contiene pruebas relacionadas con autenticación, usuarios, perfiles,
 ## Estado y observaciones
 
 - [`FASES.md`](FASES.md) registra fases completadas de autenticación, autorización, integración, despliegue y mantenimiento; también conserva la fase de perfiles como “en curso”. Es un historial de avances y puede contener información desactualizada.
-- Hay dos archivos Compose con propósitos y servicios distintos. [`compose.yaml`](compose.yaml) declara PostgreSQL y backend; [`docker-compose.yml`](docker-compose.yml) declara API, Prometheus y Grafana, y referencia un servicio `db` que no está definido en ese mismo archivo. Revisá cuál configuración corresponde mantener antes de usar la segunda para despliegue.
+- [`compose.yaml`](compose.yaml) unifica PostgreSQL, backend y (mediante `--profile monitoring`) los servicios opcionales de Prometheus y Grafana.
+- El endpoint de salud del backend está disponible en `GET /` y `GET /health`.
 - [`TECNOLOGIAS.md`](TECNOLOGIAS.md) describe componentes y herramientas que no necesariamente coinciden con las dependencias o los servicios definidos hoy. Tomá los manifiestos y archivos de configuración como referencia del estado implementado.
 - En las capas de seguridad, `FUNCIONALIDADES.md` indica que rate limiting y sanitización no aparecen explícitamente implementados. Revisá esa cobertura antes de exponer la API públicamente.
 - El repositorio puede contener cambios locales todavía no incorporados al último commit. Antes de preparar una entrega, revisá `git status` y ejecutá las pruebas y compilaciones correspondientes.

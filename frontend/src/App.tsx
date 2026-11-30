@@ -3,11 +3,13 @@ import { Navigate, Route, Routes } from "react-router-dom";
 import Layout from "./components/Layout";
 import { ProtectedRoute, PublicOnlyRoute } from "./components/ProtectedRoute";
 import { Login } from "./pages/auth/Login";
+import { RecoverPassword } from "./pages/auth/RecoverPassword";
 import { Register } from "./pages/auth/Register";
 import Home from "./pages/Home";
 import Servicios from "./pages/Servicios";
 import ServicioDetalle from "./pages/ServicioDetalle";
 import Capacitaciones from "./pages/Capacitaciones";
+import Mensajes from "./pages/Mensajes";
 import MisServicios from "./pages/MisServicios";
 import Solicitudes from "./pages/Solicitudes";
 import Publicaciones from "./pages/Publicaciones";
@@ -24,6 +26,7 @@ function App() {
       <Route element={<PublicOnlyRoute />}>
         <Route path="/login" element={<Login />} />
         <Route path="/register" element={<Register />} />
+        <Route path="/recuperar-password" element={<RecoverPassword />} />
       </Route>
 
       {/* Árbol principal con Layout: permite navegación pública en Home, Servicios, Capacitaciones y Publicaciones */}
@@ -38,6 +41,7 @@ function App() {
         {/* Rutas que exigen sesión iniciada */}
         <Route element={<ProtectedRoute />}>
           <Route path="mis-servicios" element={<MisServicios />} />
+          <Route path="mensajes" element={<Mensajes />} />
           <Route path="proponer" element={<Propuestas />} />
           <Route path="propuestas" element={<Navigate to="/proponer" replace />} />
           <Route path="notificaciones" element={<Notificaciones />} />

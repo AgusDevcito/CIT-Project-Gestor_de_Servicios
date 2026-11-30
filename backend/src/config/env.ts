@@ -1,6 +1,6 @@
 import dotenv from "dotenv";
 
-dotenv.config();
+dotenv.config({ path: process.env.DOTENV_CONFIG_PATH || ".env" });
 
 const requiredVariables = ["DB_NAME", "DB_USER"] as const;
 
@@ -46,7 +46,7 @@ export const env: AppEnv = {
     port: Number(process.env.PORT ?? 3000),
     corsOrigins: parseCorsOrigins(process.env.CORS_ORIGINS),
     jwtSecret: process.env.JWT_SECRET ?? "",
-    jwtExpiresIn: process.env.JWT_EXPIRES_IN ?? "1h",
+    jwtExpiresIn: process.env.JWT_EXPIRES_IN ?? "12h",
     db: {
         name: process.env.DB_NAME ?? "",
         user: process.env.DB_USER ?? "",

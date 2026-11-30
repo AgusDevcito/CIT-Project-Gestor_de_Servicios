@@ -1,11 +1,9 @@
-import fs from "node:fs";
 import path from "node:path";
 import type { Request, Response } from "express";
 import { getAuthUser } from "../middlewares/auth.middleware.js";
 import * as solicitudService from "../services/solicitud.service.js";
+import * as storageService from "../services/storage.service.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
-
-const uploadDir = path.resolve("uploads");
 
 export const getSolicitudes = asyncHandler(async (req: Request, res: Response) => {
     const user = getAuthUser(req);
@@ -83,20 +81,26 @@ export const descargarResultadoSolicitud = asyncHandler(
         }
 
         const safeFilename = path.basename(solicitud.resultado_archivo_url);
-        const resolvedPath = path.resolve(uploadDir, safeFilename);
+        const stored = await storageService.readStoredFile(safeFilename);
 
-        if (!resolvedPath.startsWith(uploadDir) || !fs.existsSync(resolvedPath)) {
+        if (!stored) {
             res.status(404).json({
                 msg: "El archivo del informe solicitado no se encuentra disponible en el servidor.",
             });
             return;
         }
 
-        res.setHeader("X-Content-Type-Options", "nosniff");
-        res.download(
-            resolvedPath,
-            solicitud.resultado_nombre || safeFilename,
+        const downloadName = (solicitud.resultado_nombre || safeFilename).replace(
+            /["\r\n]/g,
+            "_",
         );
+        res.setHeader("X-Content-Type-Options", "nosniff");
+        res.setHeader("Content-Type", stored.contentType);
+        res.setHeader(
+            "Content-Disposition",
+            `attachment; filename="${downloadName}"`,
+        );
+        res.send(stored.buffer);
     },
 );
 

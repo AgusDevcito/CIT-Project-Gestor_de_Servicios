@@ -10,6 +10,8 @@ export interface PerfilResumenDTO {
   first_name?: string;
   last_name?: string;
   avatar_url?: string | null;
+  localidad?: string | null;
+  telefono_whatsapp?: string | null;
 }
 
 export interface UsuarioResumenDTO {

@@ -65,3 +65,16 @@ export const obtenerPerfil = async (): Promise<UsuarioAutenticado> => {
 export const logout = async (): Promise<void> => {
   await http.post("/logout");
 };
+
+export const solicitarRecuperacionPassword = async (email: string): Promise<string> => {
+  const { data } = await http.post<{ msg: string }>("/forgot", { email });
+  return data.msg;
+};
+
+export const restablecerPassword = async (
+  token: string,
+  newPassword: string,
+): Promise<string> => {
+  const { data } = await http.post<{ msg: string }>("/reset", { token, newPassword });
+  return data.msg;
+};

@@ -35,6 +35,7 @@ import {
   SECTORES_OFICIALES_CIT,
 } from "../services/catalogosService";
 import {
+  cancelInscripcionCapacitacion,
   enrollInCapacitacion,
   getInscriptosCapacitacion,
   getMisCapacitaciones,
@@ -164,6 +165,80 @@ export default function Capacitaciones() {
   const [updatingInscripcionId, setUpdatingInscripcionId] = useState<
     number | null
   >(null);
+  const [removingInscripcionId, setRemovingInscripcionId] = useState<
+    number | null
+  >(null);
+
+  const construirWaMeParticipante = (telefono: string, nombre: string, curso: string): string => {
+    const clean = telefono.replace(/\D/g, "");
+    const normalized = clean.startsWith("54") ? clean : `549${clean}`;
+    return `https://wa.me/${normalized}?text=${encodeURIComponent(
+      `Hola ${nombre}, te escribimos desde el CIT Formosa por tu inscripción en "${curso}".`,
+    )}`;
+  };
+
+  const exportarInscriptosCSV = () => {
+    if (!capacitacionActivaCIT || inscriptosCIT.length === 0) return;
+    const escapar = (val: string) => `"${val.replace(/"/g, '""')}"`;
+    const encabezado = [
+      "Nombre y Apellido",
+      "Usuario",
+      "Email",
+      "Teléfono / WhatsApp",
+      "Localidad",
+      "Estado",
+      "Fecha de inscripción",
+    ];
+    const filas = inscriptosCIT.map((item) => {
+      const nombre = item.Participante
+        ? obtenerNombreVisible({
+            nombre: item.Participante.Profile?.first_name,
+            apellido: item.Participante.Profile?.last_name,
+            username: item.Participante.username,
+          })
+        : `Usuario #${item.user_id}`;
+      return [
+        nombre,
+        item.Participante?.username ?? "",
+        item.Participante?.email ?? "",
+        item.Participante?.Profile?.telefono_whatsapp ?? "",
+        item.Participante?.Profile?.localidad ?? "",
+        item.estado,
+        formatearFecha(item.createdAt),
+      ].map(escapar).join(",");
+    });
+    const csv = "\uFEFF" + [encabezado.map(escapar).join(","), ...filas].join("\r\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    const slug = capacitacionActivaCIT.titulo
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/gi, "-")
+      .replace(/^-|-$/g, "")
+      .slice(0, 40);
+    a.download = `inscriptos-${slug || capacitacionActivaCIT.id}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleEliminarInscripcion = async (inscripcion: InscripcionCapacitacion) => {
+    if (!window.confirm("¿Seguro que deseás dar de baja esta inscripción?")) {
+      return;
+    }
+    setRemovingInscripcionId(inscripcion.id);
+    setError("");
+    try {
+      await cancelInscripcionCapacitacion(inscripcion.id);
+      setInscriptosCIT((prev) => prev.filter((item) => item.id !== inscripcion.id));
+      setMisInscripciones((prev) => prev.filter((item) => item.id !== inscripcion.id));
+      setFeedback("Inscripción dada de baja correctamente.");
+    } catch (err) {
+      setError(getApiError(err, "No se pudo dar de baja la inscripción."));
+    } finally {
+      setRemovingInscripcionId(null);
+    }
+  };
 
   const cargarDatos = useCallback(async () => {
     setLoading(true);
@@ -344,7 +419,7 @@ export default function Capacitaciones() {
           aria-label="Filtrar por sector"
           value={sectorFiltro}
           onChange={(e) => setSectorFiltro(e.target.value)}
-          className="input-base sm:w-48"
+          className="input-base sm:w-52 shrink-0"
         >
           <option value="">Todos los sectores</option>
           {sectores.map((sec) => (
@@ -358,7 +433,7 @@ export default function Capacitaciones() {
           aria-label="Filtrar por modalidad"
           value={tipoFiltro}
           onChange={(e) => setTipoFiltro(e.target.value)}
-          className="input-base sm:w-48"
+          className="input-base sm:w-56 shrink-0"
         >
           <option value="">Todas las modalidades</option>
           <option value="capacitacion">Capacitaciones</option>
@@ -387,6 +462,8 @@ export default function Capacitaciones() {
           {capacitacionesFiltradas.map((cap) => {
             const meta = obtenerMetaCategoriaPublicacion(cap.tipo_contenido);
             const inscripcion = mapaInscripciones.get(cap.id);
+            const portadaUrl =
+              cap.Archivo?.find((a) => a.tipo === "imagen")?.archivo_url ?? null;
 
             return (
               <Card
@@ -394,6 +471,19 @@ export default function Capacitaciones() {
                 className="flex flex-col justify-between space-y-4 border-gh-border"
               >
                 <div className="space-y-3">
+                  {portadaUrl && (
+                    <Link
+                      to={`/publicaciones/${cap.id}`}
+                      className="block overflow-hidden rounded-lg border border-gh-border"
+                    >
+                      <img
+                        src={portadaUrl}
+                        alt={cap.titulo}
+                        loading="lazy"
+                        className="h-44 w-full object-cover transition-transform duration-200 hover:scale-[1.02]"
+                      />
+                    </Link>
+                  )}
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-2">
                       <Badge variant={meta.badgeVariant}>{meta.etiqueta}</Badge>
@@ -436,6 +526,18 @@ export default function Capacitaciones() {
                   </Link>
 
                   <div className="flex flex-wrap items-center gap-2">
+                    {user && !isCIT && (
+                      <LinkButton
+                        to={`/mensajes?tipo=CAPACITACION&ref=${cap.id}&asunto=${encodeURIComponent(
+                          cap.titulo,
+                        )}`}
+                        size="sm"
+                        variant="secondary"
+                      >
+                        💬 Consultar
+                      </LinkButton>
+                    )}
+
                     {isCIT && (
                       <Button
                         type="button"
@@ -500,6 +602,20 @@ export default function Capacitaciones() {
           </p>
         ) : (
           <div className="space-y-3">
+            <div className="flex items-center justify-between gap-2 pb-1">
+              <span className="text-xs text-gh-muted">
+                Total: <strong className="text-gh-text">{inscriptosCIT.length}</strong>{" "}
+                {inscriptosCIT.length === 1 ? "inscripto" : "inscriptos"}
+              </span>
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                onClick={exportarInscriptosCSV}
+              >
+                ⬇ Exportar CSV
+              </Button>
+            </div>
             {inscriptosCIT.map((item) => {
               const nombreParticipante = item.Participante
                 ? obtenerNombreVisible({
@@ -508,6 +624,8 @@ export default function Capacitaciones() {
                     username: item.Participante.username,
                   })
                 : `Usuario #${item.user_id}`;
+              const telefono = item.Participante?.Profile?.telefono_whatsapp;
+              const localidad = item.Participante?.Profile?.localidad;
 
               return (
                 <div
@@ -522,11 +640,27 @@ export default function Capacitaciones() {
                       {item.Participante?.email
                         ? `${item.Participante.email} · `
                         : ""}
+                      {localidad ? `${localidad} · ` : ""}
                       Inscripto el {formatearFecha(item.createdAt)}
                     </p>
                   </div>
 
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    {telefono && capacitacionActivaCIT && (
+                      <a
+                        href={construirWaMeParticipante(
+                          telefono,
+                          nombreParticipante,
+                          capacitacionActivaCIT.titulo,
+                        )}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1 rounded-md border border-cit-accent/50 bg-cit-accent/10 px-2 py-1 text-xs font-medium text-cit-accent-emphasis hover:bg-cit-accent hover:text-white"
+                      >
+                        <span aria-hidden="true">💬</span>
+                        <span>WhatsApp</span>
+                      </a>
+                    )}
                     <select
                       aria-label={`Estado de ${nombreParticipante}`}
                       value={item.estado}
@@ -545,6 +679,16 @@ export default function Capacitaciones() {
                         </option>
                       ))}
                     </select>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="danger"
+                      loading={removingInscripcionId === item.id}
+                      onClick={() => void handleEliminarInscripcion(item)}
+                      aria-label={`Dar de baja a ${nombreParticipante}`}
+                    >
+                      Baja
+                    </Button>
                   </div>
                 </div>
               );

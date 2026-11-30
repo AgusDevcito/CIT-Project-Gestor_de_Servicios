@@ -26,9 +26,13 @@ export const createApp = (): ReturnType<typeof express> => {
   // Metrics middleware (if any)
   app.use(metricsMiddleware);
 
-  // Simple health endpoint
+  // Simple health endpoints
   app.get("/", (_req: Request, res: Response) => {
     res.json({ ok: true });
+  });
+
+  app.get("/health", (_req: Request, res: Response) => {
+    res.json({ ok: true, status: "ok", uptime: Math.round(process.uptime()) });
   });
 
   // API routes

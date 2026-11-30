@@ -8,95 +8,90 @@ on:
   schedule:
     - cron: '0 2 * * 1' # Every Monday at 02:00 UTC
 
-
 jobs:
-  build-test:
+  backend:
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: postgres:15-alpine
+        image: postgres:17-alpine
         env:
           POSTGRES_USER: test_user
           POSTGRES_PASSWORD: test_pass
           POSTGRES_DB: test_db
         ports: [5432:5432]
         options: >-
-          --health-cmd "pg_isready -U ${{ env.POSTGRES_USER }}"
+          --health-cmd "pg_isready -U test_user -d test_db"
           --health-interval 10s
           --health-timeout 5s
           --health-retries 5
     env:
-      DATABASE_URL: postgresql://test_user:test_pass@localhost:5432/test_db
+      NODE_ENV: test
+      DB_NAME: test_db
+      DB_USER: test_user
+      DB_PASSWORD: test_pass
+      DB_HOST: localhost
+      DB_PORT: 5432
+      DB_SYNC: "true"
+      JWT_SECRET: ci_test_jwt_secret_key
     steps:
       - uses: actions/checkout@v4
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 20
-      - name: Run backend lint & typecheck
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - name: Install backend dependencies
+        working-directory: backend
+        run: npm ci
+      - name: Typecheck & build backend
         working-directory: backend
         run: |
-          npm run lint || true
           npm run typecheck
+          npm run build
       - name: Run npm audit
         working-directory: backend
-        run: |
-          npm audit --audit-level=high || echo "npm audit found issues but continuing"
-
+        run: npm audit --audit-level=high || echo "npm audit found issues but continuing"
       - name: Run backend tests
         working-directory: backend
         run: npm test
       - name: Build Docker image
-        run: |
-          docker build -t gestor-backend:ci -f backend/Dockerfile .
+        run: docker build -t gestor-backend:ci -f backend/Dockerfile ./backend
       - name: Push Docker image to GitHub Container Registry
-        if: github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/main' && github.event_name == 'push'
         env:
           GHCR_TOKEN: ${{ secrets.GHCR_TOKEN }}
           GHCR_USERNAME: ${{ secrets.GHCR_USERNAME }}
         run: |
-          echo $GHCR_TOKEN | docker login ghcr.io -u $GHCR_USERNAME --password-stdin
+          echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USERNAME" --password-stdin
           docker tag gestor-backend:ci ghcr.io/${{ github.repository }}:latest
           docker push ghcr.io/${{ github.repository }}:latest
-      - name: Load test with k6 (basic)
-        run: |
-          docker run --rm -i loadimpact/k6 run - <<'EOF'
-          import http from 'k6/http';
-          import { sleep } from 'k6';
-          export const options = { vus: 10, duration: '30s' };
-          export default function () {
-            http.get('http://localhost:3000/health');
-            sleep(1);
-          }
-          EOF
-      - name: OWASP ZAP baseline scan
-        run: |
-          docker run -t owasp/zap2docker-stable zap-baseline.py -t http://localhost:3000 -r zap-report.html
 
-  load-test-advanced:
-    needs: build-test
+  frontend:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Run advanced k6 load test
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+      - name: Lint, typecheck, test & build frontend
+        working-directory: frontend
         run: |
-          docker run --rm -i loadimpact/k6 run - <<'EOF'
-import http from 'k6/http';
-import { sleep, check } from 'k6';
-export const options = { stages: [{duration: '1m', target: 20}, {duration: '3m', target: 50}, {duration: '1m', target: 0}] };
-export default function () {
-  const res = http.get('http://localhost:3000/health');
-  check(res, { 'status was 200': (r) => r.status === 200 });
-  sleep(1);
-}
-EOF
-      - name: OWASP ZAP full scan
-        run: |
-          docker run -t owasp/zap2docker-stable zap-full-scan.py -t http://localhost:3000 -r zap-full-report.html
+          npm run lint
+          npm run typecheck
+          npm test
+          npm run build
+
   deploy:
-    needs: build-test
+    needs: [backend, frontend]
     runs-on: ubuntu-latest
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
     steps:
       - uses: actions/checkout@v4
       - name: Copy deployment files via SCP
@@ -105,7 +100,7 @@ EOF
           host: ${{ secrets.SSH_HOST }}
           username: ${{ secrets.SSH_USER }}
           key: ${{ secrets.SSH_PRIVATE_KEY }}
-          source: "docker-compose.yml backend/Dockerfile nginx.conf .github/workflows/ci.yml scripts/ backup.sh restore.sh"
+          source: "compose.yaml backend/Dockerfile nginx.conf scripts/"
           target: ~/gestor_de_servicios
       - name: Deploy with Docker Compose via SSH
         uses: appleboy/ssh-action@v0.1.10
@@ -118,11 +113,3 @@ EOF
             docker compose pull || true
             docker compose up -d --build
             docker image prune -f
-
-  cleanup:
-    needs: [build-test, deploy]
-    runs-on: ubuntu-latest
-    if: always()
-    steps:
-      - name: Remove old Docker images
-        run: docker image prune -af

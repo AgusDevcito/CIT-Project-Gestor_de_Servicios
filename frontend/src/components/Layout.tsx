@@ -3,7 +3,9 @@ import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 
 import { useAuth } from "../context/useAuth";
 import { esPersonalCIT, labelDeRol, type Rol } from "../domain/roles";
+import { useOnlineStatus } from "../hooks/useOnlineStatus";
 import { useTheme } from "../hooks/useTheme";
+import { env } from "../lib/env";
 import {
   obtenerInicialesUsuario,
   obtenerNombreVisible,
@@ -64,6 +66,17 @@ const NAV_LINKS: readonly NavItemConfig[] = [
     ),
   },
   {
+    to: "/mensajes",
+    label: "Consultas",
+    end: false,
+    requireAuth: true,
+    icon: (
+      <svg viewBox="0 0 16 16" fill="currentColor" className="h-4 w-4 shrink-0" aria-hidden="true">
+        <path d="M1.75 1h12.5c.966 0 1.75.784 1.75 1.75v8.5A1.75 1.75 0 0 1 14.25 13H8.061l-2.574 2.573A1.458 1.458 0 0 1 3 14.543V13H1.75A1.75 1.75 0 0 1 0 11.25v-8.5C0 1.784.784 1 1.75 1ZM1.5 2.75v8.5c0 .138.112.25.25.25h2a.75.75 0 0 1 .75.75v2.19l2.72-2.72a.749.749 0 0 1 .53-.22h6.5a.25.25 0 0 0 .25-.25v-8.5a.25.25 0 0 0-.25-.25H1.75a.25.25 0 0 0-.25.25Z" />
+      </svg>
+    ),
+  },
+  {
     to: "/solicitudes",
     label: "Solicitudes",
     end: false,
@@ -118,6 +131,7 @@ const obtenerTituloSeccion = (pathname: string): string => {
   if (pathname.startsWith("/servicios")) return "Servicios";
   if (pathname.startsWith("/capacitaciones")) return "Capacitaciones";
   if (pathname.startsWith("/mis-servicios")) return "Mis Servicios";
+  if (pathname.startsWith("/mensajes")) return "Consultas";
   if (pathname.startsWith("/solicitudes")) return "Solicitudes";
   if (pathname.startsWith("/publicaciones")) return "Publicaciones";
   if (pathname.startsWith("/proponer") || pathname.startsWith("/propuestas")) {
@@ -169,6 +183,7 @@ function UserAvatar({
 export default function Layout() {
   const { user, logout } = useAuth();
   const { theme, toggleTheme } = useTheme();
+  const isOnline = useOnlineStatus();
   const location = useLocation();
 
   const [sidebarOpen, setSidebarOpen] = useState(true);
@@ -245,7 +260,11 @@ export default function Layout() {
                 alt="Logo CITio"
                 className="h-7 w-7 object-contain"
               />
-              <span className="text-base font-bold tracking-tight text-white">
+              <span
+                className={`text-base font-bold tracking-tight text-white ${
+                  !user ? "hidden sm:inline" : ""
+                }`}
+              >
                 CITio
               </span>
             </Link>
@@ -352,16 +371,16 @@ export default function Layout() {
                 </Link>
               </>
             ) : (
-              <div className="flex items-center gap-2">
+              <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
                 <Link
                   to="/login"
-                  className="rounded-md border border-cit-forest-border/60 bg-cit-forest-raised px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-cit-forest-hover"
+                  className="whitespace-nowrap rounded-md border border-cit-forest-border/60 bg-cit-forest-raised px-2.5 py-1.5 text-xs font-medium text-white transition-colors hover:bg-cit-forest-hover sm:px-3"
                 >
                   Iniciar sesión
                 </Link>
                 <Link
                   to="/register"
-                  className="rounded-md bg-cit-accent px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-cit-accent-hover"
+                  className="whitespace-nowrap rounded-md bg-cit-accent px-2.5 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-cit-accent-hover sm:px-3"
                 >
                   Registrarse
                 </Link>
@@ -498,9 +517,53 @@ export default function Layout() {
           </aside>
         )}
 
-        <main className="mx-auto w-full min-w-0 max-w-7xl flex-1 px-4 pt-6 pb-24 sm:px-6 md:pb-8 lg:px-8">
-          <Outlet />
-        </main>
+        <div className="flex min-w-0 flex-1 flex-col">
+          {!isOnline && (
+            <div
+              role="status"
+              className="border-b border-status-warning-emphasis/40 bg-status-warning-emphasis/15 px-4 py-2 text-center text-xs font-medium text-status-warning"
+            >
+              Sin conexión a internet — podés seguir consultando lo cargado y volver a
+              intentar cuando recuperes señal.
+            </div>
+          )}
+          <main className="mx-auto w-full min-w-0 max-w-7xl flex-1 px-4 pt-6 pb-8 sm:px-6 lg:px-8">
+            <Outlet />
+          </main>
+
+          <footer
+            aria-label="Información institucional y contacto"
+            className="border-t border-gh-border bg-gh-surface/60 px-4 pt-5 pb-24 text-xs text-gh-muted sm:px-6 md:pb-6 lg:px-8"
+          >
+            <div className="mx-auto flex max-w-7xl flex-col justify-between gap-4 sm:flex-row sm:items-center">
+              <div className="space-y-1">
+                <p className="font-semibold text-gh-text">
+                  CITio — Centro de Investigaciones y Transferencia de Formosa (CONICET · UNaF · Gobierno de Formosa)
+                </p>
+                <p>
+                  Villa del Carmen, Ruta Nac. N° 11 Km 1164 · Formosa (3600) · Atención: lunes a viernes de 8:00 a 14:30 hs.
+                </p>
+                <p>
+                  Tel.: 370 444-7423 · Correo: info.citfsa@gmail.com · Red de Laboratorios SENASA: LRS 0298.
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-3">
+                <a
+                  href={`https://wa.me/${env.citWhatsappNumber}?text=${encodeURIComponent(
+                    "Hola, necesito ayuda o información sobre los servicios de CITio.",
+                  )}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1.5 rounded-md border border-cit-accent/50 bg-cit-accent/10 px-3 py-1.5 font-semibold text-cit-accent-emphasis transition-colors hover:bg-cit-accent hover:text-white"
+                >
+                  <span aria-hidden="true">💬</span>
+                  <span>Mesa de ayuda por WhatsApp</span>
+                </a>
+              </div>
+            </div>
+          </footer>
+        </div>
       </div>
 
       {/* Barra de navegación inferior móvil (celular primero) */}
@@ -555,7 +618,7 @@ export default function Layout() {
           <span aria-hidden="true" className="text-base leading-none">
             📋
           </span>
-          <span>{user ? "Trámites" : "Cursos"}</span>
+          <span>{user ? "Trámites" : "Capacitaciones"}</span>
         </NavLink>
 
         <NavLink

@@ -1094,6 +1094,18 @@ export default function Solicitudes() {
                     })
                   : `Usuario #${sol.user_id}`;
 
+                const telefonoSolicitante =
+                  sol.Solicitante?.Profile?.telefono_whatsapp?.trim() || "";
+                const waUrlSolicitante = telefonoSolicitante
+                  ? (() => {
+                      const clean = telefonoSolicitante.replace(/\D/g, "");
+                      const normalized = clean.startsWith("54") ? clean : `549${clean}`;
+                      return `https://wa.me/${normalized}?text=${encodeURIComponent(
+                        `Hola ${nombreSolicitante}, te escribimos del CIT Formosa por tu Solicitud #${sol.id} (${nombreServicio}).`,
+                      )}`;
+                    })()
+                  : null;
+
                 return (
                   <Card key={sol.id} className="space-y-4">
                     <div className="flex flex-wrap items-start justify-between gap-3">
@@ -1129,6 +1141,18 @@ export default function Solicitudes() {
                         <Badge variant={badgeVariantPorEstado(codigoEstado)}>
                           {sol.Estado?.nombre ?? codigoEstado}
                         </Badge>
+
+                        {waUrlSolicitante && (
+                          <a
+                            href={waUrlSolicitante}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-1 rounded-md border border-cit-accent/50 bg-cit-accent/10 px-2.5 py-1 text-xs font-medium text-cit-accent-emphasis transition-colors hover:bg-cit-accent hover:text-white"
+                          >
+                            <span aria-hidden="true">💬</span>
+                            <span>Contactar por WhatsApp</span>
+                          </a>
+                        )}
 
                         <select
                           aria-label={`Cambiar estado de solicitud #${sol.id}`}

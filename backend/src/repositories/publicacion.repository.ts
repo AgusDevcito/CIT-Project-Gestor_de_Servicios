@@ -1,4 +1,4 @@
-import { Op, type Includeable, type Order, type WhereOptions } from "sequelize";
+import type { Includeable, Order, WhereOptions } from "sequelize";
 import { ArchivoPublicacion, Profile, Publicacion, Sector, User } from "../models/index.js";
 import type { TipoContenido } from "../models/publicacion.model.js";
 
@@ -31,9 +31,7 @@ export interface FindPublicacionesOptions {
 export const findAll = (options: FindPublicacionesOptions = {}) => {
     const where: WhereOptions | undefined = options.includeDrafts
         ? undefined
-        : {
-              [Op.or]: [{ publicado: true }, { publicado: null as unknown as boolean }],
-          };
+        : { publicado: true };
 
     return Publicacion.findAll({
         where,

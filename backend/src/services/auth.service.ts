@@ -17,6 +17,9 @@ export interface RegisterInput {
     first_name?: string;
     last_name?: string;
     avatar_url?: string;
+    localidad?: string;
+    telefono_whatsapp?: string;
+    tipo_perfil?: "PRODUCTOR" | "ENTIDAD_COOPERATIVA";
     username?: string;
     email?: string;
     password?: string;
@@ -30,6 +33,9 @@ export const register = async (input: RegisterInput) => {
         first_name,
         last_name,
         avatar_url,
+        localidad,
+        telefono_whatsapp,
+        tipo_perfil,
         username,
         email,
         password,
@@ -61,17 +67,23 @@ export const register = async (input: RegisterInput) => {
 
     await userRepository.createUserWithProfile(
         {
-            username: username as string,
-            email: email as string,
+            username: String(username).trim(),
+            email: String(email).trim(),
             password: await hashPassword(password as string),
             role,
             document_url: resolvedDocumentUrl || null,
             document_name: uploadedFile ? uploadedFile.originalname : null,
         },
         {
-            first_name: first_name as string,
-            last_name: last_name as string,
+            first_name: String(first_name).trim(),
+            last_name: String(last_name).trim(),
             avatar_url: avatar_url ?? null,
+            localidad: localidad?.trim() || null,
+            telefono_whatsapp: telefono_whatsapp?.trim() || null,
+            tipo_perfil:
+                tipo_perfil === "ENTIDAD_COOPERATIVA"
+                    ? "ENTIDAD_COOPERATIVA"
+                    : "PRODUCTOR",
         },
     );
 
@@ -105,13 +117,18 @@ export const login = async (username?: string, password?: string) => {
 
 export const forgotPassword = async (email: string) => {
     const genericMsg = { msg: "Si el email está registrado, recibirás un enlace para restablecer la contraseña" };
-    if (!email) return genericMsg;
-    const user = await userRepository.findByEmail(email);
+    const cleanEmail = String(email ?? "").trim();
+    if (!cleanEmail) return genericMsg;
+    const user = await userRepository.findByEmail(cleanEmail);
     if (!user) {
         return genericMsg;
     }
     const token = await createActivationToken(user.id, 15 * 60 * 1000);
-    await import("../utils/mail.js").then((m) => m.sendPasswordResetEmail(email, token));
+    try {
+        await import("../utils/mail.js").then((m) => m.sendPasswordResetEmail(cleanEmail, token));
+    } catch (err) {
+        console.warn("No se pudo enviar el correo de recuperación (verificá configuración SMTP):", err);
+    }
     return genericMsg;
 };
 

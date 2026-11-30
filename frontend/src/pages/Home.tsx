@@ -229,13 +229,15 @@ export default function Home() {
           </div>
         ) : (
           <>
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
               <Card className="space-y-2 border-cit-accent/40">
-                <div className="flex items-center justify-between">
+                <div className="flex flex-wrap items-center justify-between gap-1.5">
                   <span className="text-xs font-medium text-gh-muted">
                     Servicios en Catálogo
                   </span>
-                  <Badge variant="success">STAN / CIT</Badge>
+                  <Badge variant="success" className="whitespace-nowrap">
+                    STAN / CIT
+                  </Badge>
                 </div>
                 <p
                   data-testid="kpi-servicios-activos"
@@ -249,11 +251,13 @@ export default function Home() {
               </Card>
 
               <Card className="space-y-2 border-gh-border">
-                <div className="flex items-center justify-between">
+                <div className="flex flex-wrap items-center justify-between gap-1.5">
                   <span className="text-xs font-medium text-gh-muted">
                     Propuestas Convertidas
                   </span>
-                  <Badge variant="info">De campo a servicio</Badge>
+                  <Badge variant="info" className="whitespace-nowrap">
+                    Campo → Servicio
+                  </Badge>
                 </div>
                 <p
                   data-testid="kpi-propuestas-convertidas"
@@ -270,11 +274,13 @@ export default function Home() {
               </Card>
 
               <Card className="space-y-2 border-gh-border">
-                <div className="flex items-center justify-between">
+                <div className="flex flex-wrap items-center justify-between gap-1.5">
                   <span className="text-xs font-medium text-gh-muted">
                     Resultados Digitales (PDF)
                   </span>
-                  <Badge variant="success">Trazabilidad</Badge>
+                  <Badge variant="success" className="whitespace-nowrap">
+                    Trazabilidad
+                  </Badge>
                 </div>
                 <p
                   data-testid="kpi-resultados-entregados"
@@ -291,11 +297,11 @@ export default function Home() {
               </Card>
 
               <Card className="space-y-2 border-gh-border">
-                <div className="flex items-center justify-between">
+                <div className="flex flex-wrap items-center justify-between gap-1.5">
                   <span className="text-xs font-medium text-gh-muted">
                     Formación y Valoración
                   </span>
-                  <Badge variant="warning">
+                  <Badge variant="warning" className="whitespace-nowrap">
                     {metricas.calificacion_promedio > 0
                       ? `${metricas.calificacion_promedio} ★`
                       : "Calidad CIT"}

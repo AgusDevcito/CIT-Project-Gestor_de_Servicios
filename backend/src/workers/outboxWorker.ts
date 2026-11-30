@@ -16,9 +16,17 @@ const transporter = nodemailer.createTransport({
 
 const MAX_ATTEMPTS = 3;
 
-export const processOutbox = async () => {
+export const processOutbox = async (): Promise<void> => {
     const pending = await outboxRepo.findPending();
     for (const notification of pending) {
+        // Las notificaciones WhatsApp se despachan por whatsapp.provider.ts
+        if (notification.recipient.startsWith("whatsapp:")) {
+            continue;
+        }
+        // Si no hay SMTP configurado en el entorno local, omitir sin marcar error
+        if (!process.env.EMAIL_HOST) {
+            continue;
+        }
         try {
             await transporter.sendMail({
                 from: process.env.EMAIL_FROM ?? "Gestor de Servicios <no-reply@example.com>",
@@ -28,21 +36,32 @@ export const processOutbox = async () => {
             });
             await outboxRepo.markSent(notification.id);
         } catch (err) {
-            // Increment attempts
+            console.error(`Error enviando notificación Outbox #${notification.id}:`, err);
             const attempts = (notification.attempts ?? 0) + 1;
             if (attempts >= MAX_ATTEMPTS) {
                 await outboxRepo.markFailed(notification.id);
             } else {
-                // update attempts count
                 await OutboxNotification.update({ attempts }, { where: { id: notification.id } });
             }
         }
     }
 };
 
-// If running as a standalone process, start a loop (e.g., every minute)
+export const startOutboxWorker = (intervalMs = 60_000): (() => void) => {
+    const timer = setInterval(() => {
+        processOutbox().catch((err) => {
+            console.error("Error en el worker Outbox:", err);
+        });
+    }, intervalMs);
+
+    timer.unref?.();
+
+    return () => {
+        clearInterval(timer);
+    };
+};
+
+// Si se ejecuta como proceso independiente, iniciar el bucle
 if (import.meta?.url === `file://${process.argv[1]}`) {
-    setInterval(() => {
-        processOutbox().catch(console.error);
-    }, 60_000);
+    startOutboxWorker();
 }

@@ -18,7 +18,10 @@ import { useAuth } from "../context/useAuth";
 import { getApiError } from "../domain/errors";
 import type { InscripcionCapacitacion, Solicitud } from "../domain/entidades";
 import { formatearFecha, formatearPrecio } from "../lib/formatters";
-import { getMisCapacitaciones } from "../services/profileService";
+import {
+  cancelInscripcionCapacitacion,
+  getMisCapacitaciones,
+} from "../services/profileService";
 import {
   cancelarSolicitud,
   deleteSolicitud,
@@ -57,6 +60,7 @@ export default function MisServicios() {
   const [feedback, setFeedback] = useState("");
   const [cancelingId, setCancelingId] = useState<number | null>(null);
   const [deletingId, setDeletingId] = useState<number | null>(null);
+  const [cancelingCapId, setCancelingCapId] = useState<number | null>(null);
 
   useEffect(() => {
     if (
@@ -73,13 +77,15 @@ export default function MisServicios() {
     setSearchParams(nueva === "todos" ? {} : { tab: nueva });
   };
 
-  const cargarDatos = useCallback(async () => {
+  const cargarDatos = useCallback(async (silent = false) => {
     if (!user) {
       setLoading(false);
       return;
     }
-    setLoading(true);
-    setError("");
+    if (!silent) {
+      setLoading(true);
+      setError("");
+    }
     try {
       const [solicitudesData, capacitacionesData] = await Promise.all([
         getSolicitudes(),
@@ -91,20 +97,45 @@ export default function MisServicios() {
       setSolicitudes(propias);
       setCapacitaciones(capacitacionesData);
     } catch (err) {
-      setError(
-        getApiError(
-          err,
-          "No se pudieron cargar tus servicios contratados y capacitaciones.",
-        ),
-      );
+      if (!silent) {
+        setError(
+          getApiError(
+            err,
+            "No se pudieron cargar tus servicios contratados y capacitaciones.",
+          ),
+        );
+      }
     } finally {
-      setLoading(false);
+      if (!silent) {
+        setLoading(false);
+      }
     }
   }, [user]);
 
   useEffect(() => {
-    void cargarDatos();
+    void cargarDatos(false);
   }, [cargarDatos]);
+
+  // Actualización automática silenciosa al volver a la pestaña o cada 15s (sin recargar la página)
+  useEffect(() => {
+    if (!user) return;
+    const refreshSilently = () => {
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") {
+        return;
+      }
+      void cargarDatos(true);
+    };
+
+    const intervalId = window.setInterval(refreshSilently, 15_000);
+    window.addEventListener("focus", refreshSilently);
+    document.addEventListener("visibilitychange", refreshSilently);
+
+    return () => {
+      window.clearInterval(intervalId);
+      window.removeEventListener("focus", refreshSilently);
+      document.removeEventListener("visibilitychange", refreshSilently);
+    };
+  }, [user, cargarDatos]);
 
   const handleCancelarSolicitud = async (solicitud: Solicitud) => {
     const nombre =
@@ -130,6 +161,31 @@ export default function MisServicios() {
       setError(getApiError(err, "No se pudo cancelar la solicitud."));
     } finally {
       setCancelingId(null);
+    }
+  };
+
+  const handleCancelarInscripcion = async (insc: InscripcionCapacitacion) => {
+    const tituloCap =
+      insc.Publicacion?.titulo || `Capacitación #${insc.publicacion_id}`;
+    if (
+      !window.confirm(
+        `¿Deseás darte de baja de "${tituloCap}"?`,
+      )
+    ) {
+      return;
+    }
+
+    setError("");
+    setFeedback("");
+    setCancelingCapId(insc.id);
+    try {
+      const res = await cancelInscripcionCapacitacion(insc.id);
+      setCapacitaciones((prev) => prev.filter((item) => item.id !== insc.id));
+      setFeedback(res.msg || `Te diste de baja de "${tituloCap}".`);
+    } catch (err) {
+      setError(getApiError(err, "No se pudo cancelar tu inscripción."));
+    } finally {
+      setCancelingCapId(null);
     }
   };
 
@@ -463,7 +519,7 @@ export default function MisServicios() {
                         </h3>
                       </div>
 
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
                         <Badge
                           variant={
                             insc.estado === "FINALIZADO"
@@ -478,6 +534,18 @@ export default function MisServicios() {
                         <LinkButton to={`/publicaciones/${insc.publicacion_id}`} variant="secondary" size="sm">
                           Ver actividad
                         </LinkButton>
+                        {insc.estado !== "FINALIZADO" && (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="danger"
+                            loading={cancelingCapId === insc.id}
+                            onClick={() => void handleCancelarInscripcion(insc)}
+                            aria-label={`Darme de baja de ${tituloCap}`}
+                          >
+                            Darme de baja
+                          </Button>
+                        )}
                       </div>
                     </div>
 

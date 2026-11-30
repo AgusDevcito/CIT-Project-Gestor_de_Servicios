@@ -77,3 +77,11 @@ export const logout = async (): Promise<void> => {
     tokenStore.limpiar();
   }
 };
+
+export const forgotPassword = async (email: string): Promise<string> =>
+  authRepository.solicitarRecuperacionPassword(email.trim());
+
+export const resetPassword = async (
+  token: string,
+  newPassword: string,
+): Promise<string> => authRepository.restablecerPassword(token.trim(), newPassword);

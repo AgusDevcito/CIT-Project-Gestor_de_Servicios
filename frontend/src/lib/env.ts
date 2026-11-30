@@ -15,4 +15,7 @@ const normalizarBase = (url: string): string => url.replace(/\/+$/, "");
 
 export const env = {
   apiUrl: normalizarBase(leerViteEnv("VITE_API_URL") ?? "http://localhost:3000/api"),
+  citWhatsappNumber: (
+    leerViteEnv("VITE_CIT_WHATSAPP_NUMBER") ?? "5493704000000"
+  ).replace(/\D/g, ""),
 } as const;

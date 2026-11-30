@@ -1,10 +1,6 @@
 {
   "dependencies": {
-    "@supabase/server": "^1.4.1",
-    "@supabase/ssr": "^0.12.5",
-    "@supabase/supabase-js": "^2.112.4",
     "bcrypt": "^6.0.0",
-    "cookie-parser": "^1.4.7",
     "cors": "^2.8.6",
     "dotenv": "^17.4.2",
     "express": "^5.2.1",
@@ -26,14 +22,15 @@
     "build": "tsc",
     "start": "node dist/server.js",
     "typecheck": "tsc --noEmit",
-    "test": "npx tsx --test tests/**/*.test.ts"
+    "test": "npx tsx --test tests/**/*.test.ts",
+    "test:local": "npx tsx --env-file=.env.test --test tests/**/*.test.ts",
+    "seed:cit": "npx tsx src/scripts/seedCitRealCatalog.ts"
   },
   "keywords": [],
   "type": "module",
   "devDependencies": {
     "@jest/globals": "^29.7.0",
     "@types/bcrypt": "^6.0.0",
-    "@types/cookie-parser": "^1.4.10",
     "@types/cors": "^2.8.19",
     "@types/express": "^5.0.6",
     "@types/jsonwebtoken": "^9.0.10",

@@ -150,3 +150,19 @@ profileRouter.patch(
     });
   }),
 );
+
+profileRouter.delete(
+  "/capacitaciones/inscripciones/:id",
+  requireAuth,
+  asyncHandler(async (req: Request, res: Response) => {
+    const user = getAuthUser(req);
+    const data = await profileService.cancelarInscripcionCapacitacion(
+      Number(req.params.id),
+      user,
+    );
+    res.json({
+      msg: "Inscripción cancelada correctamente.",
+      data,
+    });
+  }),
+);

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 
 import { Alert } from "../components/ui/Alert";
 import { Badge, badgeVariantPorEstado } from "../components/ui/Badge";
@@ -13,6 +13,7 @@ import { useAuth } from "../context/useAuth";
 import type { Sector, Servicio, Solicitud } from "../domain/entidades";
 import { getApiError } from "../domain/errors";
 import { esPersonalCIT } from "../domain/roles";
+import { env } from "../lib/env";
 import { formatearPrecio, obtenerNombreVisible } from "../lib/formatters";
 import {
   getSectores,
@@ -43,10 +44,8 @@ const INITIAL_FORM: FormularioServicio = {
 
 const ESTADOS_ACTIVOS = new Set(["PENDIENTE", "APROBADO", "ACEPTADA"]);
 
-const CIT_WHATSAPP_NUMBER = "5493704000000";
-
 const construirEnlaceWhatsAppServicio = (nombreServicio: string): string =>
-  `https://wa.me/${CIT_WHATSAPP_NUMBER}?text=${encodeURIComponent(
+  `https://wa.me/${env.citWhatsappNumber}?text=${encodeURIComponent(
     `Hola CIT Formosa, quiero consultar sobre el servicio "${nombreServicio}" publicado en CITio.`,
   )}`;
 
@@ -62,6 +61,7 @@ const iconoPorSector = (codigo?: string): string => {
 
 export default function Servicios() {
   const { user } = useAuth();
+  const navigate = useNavigate();
   const isCIT = esPersonalCIT(user?.rol);
 
   const [servicios, setServicios] = useState<Servicio[]>([]);
@@ -189,6 +189,16 @@ export default function Servicios() {
   };
 
   const handleSolicitar = async (servicio: Servicio) => {
+    if (!user) {
+      navigate("/login", {
+        state: {
+          authRequiredMessage: `Iniciá sesión para solicitar "${servicio.servicio_nombre}".`,
+          from: `/servicios/${servicio.id}`,
+        },
+      });
+      return;
+    }
+
     if (solicitudActivaPorServicio.has(servicio.id)) {
       setError("Ya tenés una solicitud en curso para este servicio.");
       return;

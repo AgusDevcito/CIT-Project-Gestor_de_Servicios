@@ -1,4 +1,18 @@
+# Variables de entorno
 .env
 .env.*
 !.env.example
+!frontend/.env.example
+!frontend/.env.development
+
+# Dependencias y compilación
+node_modules/
+dist/
+dist-ssr/
+
+# Archivos subidos y temporales
 backend/uploads/
+cookie.txt
+*.log
+npm-debug.log*
+.DS_Store

@@ -46,6 +46,19 @@ const MIMES_PERMITIDOS = [
 ];
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const TELEFONO_REGEX = /^[0-9+\-\s()]{6,30}$/;
+const DRAFT_STORAGE_PREFIX = "citio_propuesta_borrador_v1_";
+
+const leerBorradorPropuesta = (
+  userId: number | undefined,
+): Partial<FormularioPropuesta> | null => {
+  if (!userId || typeof window === "undefined") return null;
+  try {
+    const raw = window.localStorage.getItem(`${DRAFT_STORAGE_PREFIX}${userId}`);
+    return raw ? (JSON.parse(raw) as Partial<FormularioPropuesta>) : null;
+  } catch {
+    return null;
+  }
+};
 
 export default function Propuestas() {
   const { user } = useAuth();
@@ -59,21 +72,45 @@ export default function Propuestas() {
 
   // En el nuevo apartado "Proponer", el formulario está visible directamente para el productor/organización
   const [mostrarFormulario, setMostrarFormulario] = useState(true);
-  const [form, setForm] = useState<FormularioPropuesta>({
-    nombre_organismo: "",
-    email_contacto: user?.email ?? "",
-    telefono_contacto: "",
-    titulo: "",
-    sector: SECTORES_OFICIALES_CIT[0]?.codigo ?? "",
-    problematica: "",
-    bienes_recursos: "",
-    en_representacion: false,
-    beneficiario_nombre: "",
-    beneficiario_dni_cuit: "",
-    beneficiario_localidad: "",
+  const [form, setForm] = useState<FormularioPropuesta>(() => {
+    const borrador = leerBorradorPropuesta(user?.id);
+    return {
+      nombre_organismo: borrador?.nombre_organismo ?? "",
+      email_contacto: borrador?.email_contacto ?? user?.email ?? "",
+      telefono_contacto: borrador?.telefono_contacto ?? "",
+      titulo: borrador?.titulo ?? "",
+      sector: borrador?.sector ?? SECTORES_OFICIALES_CIT[0]?.codigo ?? "",
+      problematica: borrador?.problematica ?? "",
+      bienes_recursos: borrador?.bienes_recursos ?? "",
+      en_representacion: Boolean(borrador?.en_representacion),
+      beneficiario_nombre: borrador?.beneficiario_nombre ?? "",
+      beneficiario_dni_cuit: borrador?.beneficiario_dni_cuit ?? "",
+      beneficiario_localidad: borrador?.beneficiario_localidad ?? "",
+    };
   });
   const [archivoAdjunto, setArchivoAdjunto] = useState<File | null>(null);
   const [saving, setSaving] = useState(false);
+
+  // Guardado automático de borrador local para resiliencia ante cortes de señal en zonas rurales
+  useEffect(() => {
+    if (!user?.id || !esUsuarioExterno || typeof window === "undefined") return;
+    const tieneContenido = Boolean(
+      form.nombre_organismo.trim() ||
+        form.titulo.trim() ||
+        form.problematica.trim() ||
+        form.bienes_recursos.trim(),
+    );
+    try {
+      const key = `${DRAFT_STORAGE_PREFIX}${user.id}`;
+      if (tieneContenido) {
+        window.localStorage.setItem(key, JSON.stringify(form));
+      } else {
+        window.localStorage.removeItem(key);
+      }
+    } catch {
+      // Ignorar errores de cuota o modo privado
+    }
+  }, [form, user?.id, esUsuarioExterno]);
 
   const cargarDatos = useCallback(async () => {
     if (!user) return;
@@ -271,6 +308,13 @@ export default function Propuestas() {
         beneficiario_dni_cuit: "",
         beneficiario_localidad: "",
       });
+      try {
+        if (user?.id) {
+          window.localStorage.removeItem(`${DRAFT_STORAGE_PREFIX}${user.id}`);
+        }
+      } catch {
+        // Ignorar
+      }
       setArchivoAdjunto(null);
       setFeedback(
         respuesta.msg ||

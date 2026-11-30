@@ -17,6 +17,7 @@ import * as catalogRepository from "../repositories/catalog.repository.js";
 import * as propuestaRepository from "../repositories/propuesta.repository.js";
 import * as solicitudRepository from "../repositories/solicitud.repository.js";
 import * as notificacionService from "./notificacion.service.js";
+import * as storageService from "./storage.service.js";
 
 export interface CreatePropuestaInput {
     titulo?: string;
@@ -105,6 +106,12 @@ const validarArchivoPropuesta = async (
     }
 
     const safeStoredFilename = path.basename(file.filename);
+    await storageService.storeUploadedFile(
+        file.path,
+        safeStoredFilename,
+        detected?.mime || (ext === ".pdf" ? "application/pdf" : file.mimetype || "application/octet-stream"),
+    );
+
     return {
         documentoUrl: `/api/uploads/${safeStoredFilename}`,
         documentoNombre: originalName.slice(0, 255),
@@ -223,6 +230,18 @@ export const create = async (
         beneficiario_dni_cuit: beneficiarioDniLimpio,
         beneficiario_localidad: beneficiarioLocalidadLimpia,
     });
+
+    void notificacionService
+        .notificarAPersonalCIT({
+            tipo: "CAMBIO_ESTADO_PROPUESTA",
+            titulo: `Nueva propuesta #${creada.id}: ${tituloLimpio}`,
+            mensaje: `${organismoLimpio} presentó una nueva propuesta en el sector ${sectorItem.nombre}.`,
+            enlace: "/solicitudes",
+            referencia_tipo: "propuesta",
+            referencia_id: creada.id,
+            excludeUserId: solicitanteId,
+        })
+        .catch(() => {});
 
     return (await propuestaRepository.findByIdWithIncludes(creada.id)) ?? creada;
 };

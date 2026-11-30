@@ -11,6 +11,7 @@ import { useAuth } from "../context/useAuth";
 import type { Servicio, Solicitud } from "../domain/entidades";
 import { getApiError } from "../domain/errors";
 import { esPersonalCIT } from "../domain/roles";
+import { env } from "../lib/env";
 import {
   formatearFecha,
   formatearPrecio,
@@ -319,8 +320,7 @@ export default function ServicioDetalle() {
                 <div>
                   <p className="text-xs text-gh-muted">Área / Sector Técnico</p>
                   <p className="mt-0.5 text-sm font-semibold text-white">
-                    {servicio.Sector?.nombre || "No especificado"} (
-                    {servicio.Sector?.codigo || "—"})
+                    {servicio.Sector?.nombre || "No especificado"}
                   </p>
                 </div>
                 <div>
@@ -374,29 +374,36 @@ export default function ServicioDetalle() {
 
               <div className="space-y-2 border-t border-gh-border pt-3 text-xs text-gh-muted">
                 <p className="font-semibold text-white">
-                  Condiciones de solicitud:
+                  Ficha operativa y envío de muestras:
                 </p>
                 <ul className="list-disc space-y-1.5 pl-4">
                   <li>
-                    La solicitud queda asociada a tu cuenta de usuario y ingresa en
-                    estado <strong>Pendiente</strong>.
+                    <strong>Recepción:</strong> CIT Formosa — Villa del Carmen, Ruta Nac.
+                    N° 11 Km 1164 (Red SENASA LRS 0298).
                   </li>
                   <li>
-                    El equipo técnico del CIT evaluará la disponibilidad y actualizará
-                    el estado en la sección <strong>Solicitudes</strong>.
+                    <strong>Horario:</strong> Lunes a viernes de 8:00 a 14:30 hs.
                   </li>
-                  {Number(servicio.servicio_precio) <= 0 && (
-                    <li>
-                      Este servicio requiere coordinación previa de arancel y
-                      acondicionamiento de muestras (<strong>Consultar</strong>).
-                    </li>
-                  )}
+                  <li>
+                    La solicitud queda asociada a tu cuenta e ingresa en estado{" "}
+                    <strong>Pendiente</strong> para confirmar disponibilidad y
+                    acondicionamiento de muestras.
+                  </li>
+                  <li>
+                    <strong>Arancel y pago:</strong> CITio no media en pagos; la
+                    facturación y el pago se coordinan directamente con administración del
+                    CIT al confirmar la solicitud.
+                  </li>
                 </ul>
               </div>
 
               {!user ? (
                 <Link
                   to="/login"
+                  state={{
+                    authRequiredMessage: `Iniciá sesión para solicitar "${servicio.servicio_nombre}".`,
+                    from: `/servicios/${servicio.id}`,
+                  }}
                   className="block w-full rounded-md bg-cit-accent px-4 py-2 text-center text-sm font-semibold text-white hover:bg-cit-accent-hover"
                 >
                   Iniciá sesión para solicitar
@@ -457,8 +464,32 @@ export default function ServicioDetalle() {
                 </div>
               )}
 
+              <Link
+                to={
+                  user
+                    ? `/mensajes?tipo=SERVICIO&ref=${servicio.id}&asunto=${encodeURIComponent(
+                        servicio.servicio_nombre,
+                      )}`
+                    : "/login"
+                }
+                state={
+                  !user
+                    ? {
+                        authRequiredMessage: `Iniciá sesión para consultar sobre "${servicio.servicio_nombre}".`,
+                        from: `/mensajes?tipo=SERVICIO&ref=${servicio.id}&asunto=${encodeURIComponent(
+                          servicio.servicio_nombre,
+                        )}`,
+                      }
+                    : undefined
+                }
+                className="flex w-full items-center justify-center gap-2 rounded-md border border-gh-border bg-gh-elevated px-4 py-2 text-xs font-semibold text-gh-text transition-colors hover:border-cit-accent-emphasis hover:text-white"
+              >
+                <span aria-hidden="true">📩</span>
+                <span>Consultar en la app (chat CITio)</span>
+              </Link>
+
               <a
-                href={`https://wa.me/5493704000000?text=${encodeURIComponent(
+                href={`https://wa.me/${env.citWhatsappNumber}?text=${encodeURIComponent(
                   `Hola CIT Formosa, quiero consultar sobre el servicio "${servicio.servicio_nombre}" publicado en CITio.`,
                 )}`}
                 target="_blank"

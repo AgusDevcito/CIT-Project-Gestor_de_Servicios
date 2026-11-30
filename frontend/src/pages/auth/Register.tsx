@@ -13,14 +13,39 @@ interface FormularioRegistro {
   last_name: string;
   username: string;
   email: string;
+  telefono_whatsapp: string;
+  localidad: string;
   password: string;
 }
+
+const LOCALIDADES_FORMOSA = [
+  "Formosa Capital",
+  "Clorinda",
+  "Pirané",
+  "El Colorado",
+  "Las Lomitas",
+  "Ibarreta",
+  "Comandante Fontana",
+  "Ingeniero Juárez",
+  "Laguna Blanca",
+  "General Manuel Belgrano",
+  "Laguna Naineck",
+  "Estanislao del Campo",
+  "Palo Santo",
+  "San Francisco de Laishí",
+  "Herradura",
+  "Villa Escolar",
+  "Misión Tacaaglé",
+  "Riacho He-Hé",
+] as const;
 
 const INITIAL_FORM: FormularioRegistro = {
   first_name: "",
   last_name: "",
   username: "",
   email: "",
+  telefono_whatsapp: "",
+  localidad: "",
   password: "",
 };
 
@@ -160,6 +185,44 @@ export const Register = () => {
                 value={form.email}
                 onChange={handleChange}
               />
+            </div>
+
+            <div className="form-row">
+              <div className="field">
+                <label htmlFor="reg-whatsapp" className="field-label">
+                  Teléfono / WhatsApp (opcional)
+                </label>
+                <input
+                  id="reg-whatsapp"
+                  type="tel"
+                  name="telefono_whatsapp"
+                  autoComplete="tel"
+                  placeholder="Ej.: 3704 123456"
+                  className="input-field"
+                  value={form.telefono_whatsapp}
+                  onChange={handleChange}
+                />
+              </div>
+              <div className="field">
+                <label htmlFor="reg-localidad" className="field-label">
+                  Localidad / Departamento (Formosa)
+                </label>
+                <input
+                  id="reg-localidad"
+                  type="text"
+                  name="localidad"
+                  list="localidades-formosa"
+                  placeholder="Ej.: Pirané, Las Lomitas…"
+                  className="input-field"
+                  value={form.localidad}
+                  onChange={handleChange}
+                />
+                <datalist id="localidades-formosa">
+                  {LOCALIDADES_FORMOSA.map((loc) => (
+                    <option key={loc} value={loc} />
+                  ))}
+                </datalist>
+              </div>
             </div>
 
             <PasswordField

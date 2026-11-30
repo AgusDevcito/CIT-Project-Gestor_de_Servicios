@@ -17,6 +17,9 @@ export interface CreateProfileData {
   first_name: string;
   last_name: string;
   avatar_url?: string | null;
+  localidad?: string | null;
+  telefono_whatsapp?: string | null;
+  tipo_perfil?: "PRODUCTOR" | "ENTIDAD_COOPERATIVA";
 }
 
 const publicUserAttributes = { exclude: ["password"] };

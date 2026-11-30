@@ -17,6 +17,7 @@ import * as solicitudRepository from "../repositories/solicitud.repository.js";
 import * as userRepository from "../repositories/user.repository.js";
 import * as mailService from "../utils/mail.js";
 import * as notificacionService from "./notificacion.service.js";
+import * as storageService from "./storage.service.js";
 
 const ESTADOS_SOLICITUD_ACTIVA: readonly string[] = [
     ESTADO.PENDIENTE,
@@ -174,7 +175,21 @@ export const create = async (
         beneficiario_localidad: localidadBeneficiarioLimpia,
     });
 
-    return (await solicitudRepository.findById(creada.id)) ?? creada;
+    const completa = (await solicitudRepository.findById(creada.id)) ?? creada;
+
+    void notificacionService
+        .notificarAPersonalCIT({
+            tipo: "ACTIVIDAD_USUARIO",
+            titulo: `Nueva solicitud #${creada.id}: ${servicio.servicio_nombre}`,
+            mensaje: `Se recibió una nueva solicitud de servicio para "${servicio.servicio_nombre}".`,
+            enlace: "/solicitudes",
+            referencia_tipo: "solicitud",
+            referencia_id: creada.id,
+            excludeUserId: userId,
+        })
+        .catch(() => {});
+
+    return completa;
 };
 
 export const updateEstado = async (
@@ -194,12 +209,7 @@ export const updateEstado = async (
     }
     await solicitudRepository.save(solicitud);
 
-    const user = await userRepository.findByPk(solicitud.user_id);
-    if (user && user.email) {
-        await mailService.sendSolicitudStatusEmail(user.email, id, estado.nombre);
-    }
-
-    void notificacionService
+    await notificacionService
         .crearNotificacionParaUsuario({
             userId: solicitud.user_id,
             tipo: "ACTIVIDAD_USUARIO",
@@ -212,6 +222,11 @@ export const updateEstado = async (
             referencia_id: id,
         })
         .catch(() => {});
+
+    const user = await userRepository.findByPk(solicitud.user_id);
+    if (user && user.email) {
+        await mailService.sendSolicitudStatusEmail(user.email, id, estado.nombre);
+    }
 
     return (await solicitudRepository.findById(id)) ?? solicitud;
 };
@@ -251,13 +266,15 @@ export const adjuntarResultado = async (
 
     if (file) {
         const validado = await validarArchivoResultado(file);
+        await storageService.storeUploadedFile(
+            file.path,
+            path.basename(file.filename),
+            file.mimetype || "application/pdf",
+        );
         if (solicitud.resultado_archivo_url) {
-            const uploadDir = path.resolve(process.cwd(), "uploads");
-            const prevPath = path.join(
-                uploadDir,
+            await storageService.deleteStoredFile(
                 path.basename(solicitud.resultado_archivo_url),
             );
-            await safeUnlink(prevPath);
         }
         resolvedUrl = validado.resultadoUrl;
         resolvedNombre = validado.resultadoNombre;
@@ -299,16 +316,7 @@ export const adjuntarResultado = async (
 
     await solicitudRepository.save(solicitud);
 
-    const user = await userRepository.findByPk(solicitud.user_id);
-    if (user && user.email) {
-        await mailService.sendSolicitudStatusEmail(
-            user.email,
-            id,
-            "Finalizada — Informe disponible",
-        );
-    }
-
-    void notificacionService
+    await notificacionService
         .crearNotificacionParaUsuario({
             userId: solicitud.user_id,
             tipo: "ACTIVIDAD_USUARIO",
@@ -321,6 +329,15 @@ export const adjuntarResultado = async (
             referencia_id: id,
         })
         .catch(() => {});
+
+    const user = await userRepository.findByPk(solicitud.user_id);
+    if (user && user.email) {
+        await mailService.sendSolicitudStatusEmail(
+            user.email,
+            id,
+            "Finalizada — Informe disponible",
+        );
+    }
 
     return (await solicitudRepository.findById(id)) ?? solicitud;
 };

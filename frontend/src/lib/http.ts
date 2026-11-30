@@ -13,7 +13,7 @@ import { env } from "./env";
 import { tokenStore } from "./token-store";
 
 /** Rutas de acceso público: no llevan token y su 401 no significa "sesión expirada". */
-const RUTAS_PUBLICAS = ["/login", "/register"] as const;
+const RUTAS_PUBLICAS = ["/login", "/register", "/forgot", "/reset"] as const;
 
 const esRutaPublica = (url: string | undefined): boolean => {
   if (!url) return false;
@@ -74,8 +74,8 @@ http.interceptors.response.use(
       const url = error.config?.url;
 
       // 401 en una ruta pública = credenciales incorrectas: lo muestra la UI del
-      // login, no es una sesión expirada.
-      if (estado === 401 && !esRutaPublica(url)) {
+      // login, no es una sesión expirada. Si nunca hubo token, tampoco expiró la sesión.
+      if (estado === 401 && !esRutaPublica(url) && tokenStore.leer()) {
         tokenStore.limpiar();
         manejadorNoAutorizado?.();
       }

@@ -1,6 +1,8 @@
 import { ArchivoPublicacion } from "./archivoPublicacion.model.js";
+import { Conversacion } from "./conversacion.model.js";
 import { Estado } from "./estado.model.js";
 import { InscripcionCapacitacion } from "./inscripcionCapacitacion.model.js";
+import { Mensaje } from "./mensaje.model.js";
 import { Notificacion } from "./notificacion.model.js";
 import { PreferenciaNotificacion } from "./preferenciaNotificacion.model.js";
 import { Profile } from "./profile.model.js";
@@ -124,14 +126,44 @@ export const registerAssociations = (): void => {
         as: "User",
         onDelete: "RESTRICT",
     });
+
+    User.hasMany(Conversacion, {
+        foreignKey: "usuario_id",
+        as: "Conversaciones",
+        onDelete: "CASCADE",
+    });
+    Conversacion.belongsTo(User, {
+        foreignKey: "usuario_id",
+        as: "Usuario",
+    });
+    Conversacion.hasMany(Mensaje, {
+        foreignKey: "conversacion_id",
+        as: "Mensajes",
+        onDelete: "CASCADE",
+    });
+    Mensaje.belongsTo(Conversacion, {
+        foreignKey: "conversacion_id",
+        as: "Conversacion",
+    });
+    User.hasMany(Mensaje, {
+        foreignKey: "remitente_id",
+        as: "MensajesEnviados",
+        onDelete: "CASCADE",
+    });
+    Mensaje.belongsTo(User, {
+        foreignKey: "remitente_id",
+        as: "Remitente",
+    });
 };
 
 registerAssociations();
 
 export {
     ArchivoPublicacion,
+    Conversacion,
     Estado,
     InscripcionCapacitacion,
+    Mensaje,
     Notificacion,
     PreferenciaNotificacion,
     Profile,

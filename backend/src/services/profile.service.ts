@@ -23,6 +23,7 @@ import {
 } from "../models/inscripcionCapacitacion.model.js";
 import { TIPOS_PERFIL, type TipoPerfil } from "../models/profile.model.js";
 import * as catalogRepository from "../repositories/catalog.repository.js";
+import * as notificacionService from "./notificacion.service.js";
 import * as profileRepository from "../repositories/profile.repository.js";
 import * as propuestaRepository from "../repositories/propuesta.repository.js";
 import * as publicacionRepository from "../repositories/publicacion.repository.js";
@@ -290,6 +291,18 @@ export const inscribirCapacitacion = async (
         estado: "INSCRIPTO",
     });
 
+    void notificacionService
+        .notificarAPersonalCIT({
+            tipo: "ACTIVIDAD_USUARIO",
+            titulo: `Nueva inscripción: ${publicacion.titulo}`,
+            mensaje: `Un usuario se inscribió en la actividad "${publicacion.titulo}".`,
+            enlace: "/capacitaciones",
+            referencia_tipo: "publicacion",
+            referencia_id: publicacionId,
+            excludeUserId: userId,
+        })
+        .catch(() => {});
+
     return InscripcionCapacitacion.findByPk(creada.id, {
         include: [
             {
@@ -361,7 +374,7 @@ export const updateEstadoInscripcionCapacitacion = async (
     }
     await inscripcion.save();
 
-    return InscripcionCapacitacion.findByPk(inscripcionId, {
+    const actualizada = await InscripcionCapacitacion.findByPk(inscripcionId, {
         include: [
             {
                 model: User,
@@ -376,6 +389,53 @@ export const updateEstadoInscripcionCapacitacion = async (
             },
         ],
     });
+
+    const etiquetaEstado =
+        estadoUpper === "EN_CURSO"
+            ? "En curso"
+            : estadoUpper === "FINALIZADO"
+              ? "Finalizado"
+              : "Inscripto";
+    const tituloCurso =
+        actualizada?.Publicacion?.titulo || `Capacitación #${inscripcion.publicacion_id}`;
+
+    await notificacionService
+        .crearNotificacionParaUsuario({
+            userId: inscripcion.user_id,
+            tipo: "ACTIVIDAD_USUARIO",
+            titulo: `Capacitación actualizada: ${etiquetaEstado}`,
+            mensaje:
+                inscripcion.observaciones ||
+                `Tu inscripción en "${tituloCurso}" pasó al estado ${etiquetaEstado}.`,
+            enlace: "/mis-servicios?tab=capacitaciones",
+            referencia_tipo: "publicacion",
+            referencia_id: inscripcion.publicacion_id,
+        })
+        .catch(() => {});
+
+    return actualizada;
+};
+
+export const cancelarInscripcionCapacitacion = async (
+    inscripcionId: number,
+    actor: { id: number; role: string },
+) => {
+    if (!Number.isInteger(inscripcionId) || inscripcionId <= 0) {
+        throw validationError("El identificador de la inscripción no es válido.");
+    }
+
+    const inscripcion = await InscripcionCapacitacion.findByPk(inscripcionId);
+    if (!inscripcion) {
+        throw notFoundError("Inscripción no encontrada.");
+    }
+
+    const esPersonal = actor.role === ROL.CIT || actor.role === ROL.ADMIN;
+    if (!esPersonal && inscripcion.user_id !== actor.id) {
+        throw unauthorizedError("No tienes permisos para cancelar esta inscripción.");
+    }
+
+    await inscripcion.destroy();
+    return { id: inscripcionId, publicacion_id: inscripcion.publicacion_id };
 };
 
 export const getActividadUsuario = async (userId: number) => {

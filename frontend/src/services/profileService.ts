@@ -59,3 +59,8 @@ export const updateEstadoInscripcionCapacitacion = async (
     estado,
     observaciones,
   );
+
+export const cancelInscripcionCapacitacion = async (
+  inscripcionId: number,
+): Promise<{ msg: string }> =>
+  perfilRepository.cancelarInscripcionCapacitacion(inscripcionId);

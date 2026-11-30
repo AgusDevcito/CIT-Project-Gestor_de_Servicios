@@ -9,18 +9,37 @@ export function NotificationBell() {
 
   useEffect(() => {
     let active = true;
-    Promise.resolve(getNotificaciones({ limit: 10 }))
-      .then((res) => {
-        if (active && res && typeof res.unreadCount === "number") {
-          setUnreadCount(res.unreadCount);
-        }
-      })
-      .catch(() => {
-        // Silencioso en caso de pruebas unitarias sin mock o modo offline
-      });
+
+    const fetchUnread = () => {
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") {
+        return;
+      }
+      Promise.resolve(getNotificaciones({ limit: 10 }))
+        .then((res) => {
+          if (active && res && typeof res.unreadCount === "number") {
+            setUnreadCount(res.unreadCount);
+          }
+        })
+        .catch(() => {
+          // Silencioso en caso de pruebas unitarias sin mock o modo offline
+        });
+    };
+
+    fetchUnread();
+
+    const intervalId = window.setInterval(fetchUnread, 15_000);
+    const onFocusOrVisible = () => {
+      if (document.visibilityState === "visible") fetchUnread();
+    };
+
+    window.addEventListener("focus", fetchUnread);
+    document.addEventListener("visibilitychange", onFocusOrVisible);
 
     return () => {
       active = false;
+      window.clearInterval(intervalId);
+      window.removeEventListener("focus", fetchUnread);
+      document.removeEventListener("visibilitychange", onFocusOrVisible);
     };
   }, [location.pathname]);
 

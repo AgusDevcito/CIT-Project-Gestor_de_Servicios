@@ -156,3 +156,12 @@ export const actualizarEstadoInscripcionCapacitacion = async (
     data: mapearInscripcionCapacitacion(data.data),
   };
 };
+
+export const cancelarInscripcionCapacitacion = async (
+  inscripcionId: number,
+): Promise<{ msg: string }> => {
+  const { data } = await http.delete<{ msg: string }>(
+    `/capacitaciones/inscripciones/${inscripcionId}`,
+  );
+  return data;
+};
