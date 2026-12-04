@@ -106,7 +106,7 @@ describe("pages/Home (Spec-003 Nivel 3 — Limpieza de Inicio + Panel Visual de 
     ).not.toBeInTheDocument();
   });
 
-  it("renderiza el Panel Visual de Métricas con indicadores reales del CIT y los accesos rápidos actualizados", async () => {
+  it("renderiza el Panel Visual de Métricas con indicadores reales del CIT sin los bloques removidos", async () => {
     render(
       <AuthContext.Provider value={crearContexto(null)}>
         <MemoryRouter>
@@ -125,26 +125,20 @@ describe("pages/Home (Spec-003 Nivel 3 — Limpieza de Inicio + Panel Visual de 
     expect(screen.getByTestId("kpi-propuestas-convertidas")).toHaveTextContent(
       "4",
     );
-    expect(screen.getByTestId("kpi-resultados-entregados")).toHaveTextContent(
-      "17",
-    );
     expect(
       screen.getByTestId("kpi-inscripciones-capacitaciones"),
     ).toHaveTextContent("42");
     expect(screen.getByText("4.8 ★")).toBeInTheDocument();
 
-    // Accesos rápidos actualizados a Capacitaciones y Proponer
+    // Bloques eliminados por decisión de producto
     expect(
-      screen.getByRole("link", { name: /Catálogo de análisis clínicos/i }),
-    ).toHaveAttribute("href", "/servicios");
+      screen.queryByTestId("kpi-resultados-entregados"),
+    ).not.toBeInTheDocument();
     expect(
-      screen.getByRole("link", { name: /Talleres técnicos, jornadas de campo/i }),
-    ).toHaveAttribute("href", "/capacitaciones");
+      screen.queryByText(/Circuito .*De Problemática a Servicio Oficial/i),
+    ).not.toBeInTheDocument();
     expect(
-      screen.getByRole("link", { name: /Artículos técnicos sobre patologías/i }),
-    ).toHaveAttribute("href", "/publicaciones");
-    expect(
-      screen.getByRole("link", { name: /Proponer/i }),
-    ).toHaveAttribute("href", "/proponer");
+      screen.queryByRole("heading", { name: /Accesos rápidos a la plataforma/i }),
+    ).not.toBeInTheDocument();
   });
 });

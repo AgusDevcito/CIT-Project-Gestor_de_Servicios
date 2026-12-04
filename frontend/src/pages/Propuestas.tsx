@@ -17,6 +17,7 @@ import {
   getSectores,
   SECTORES_OFICIALES_CIT,
 } from "../services/catalogosService";
+import { getProfileByUserId } from "../services/profileService";
 import {
   crearPropuesta,
   getPropuestas,
@@ -126,11 +127,36 @@ export default function Propuestas() {
         sectoresData.length > 0 ? sectoresData : SECTORES_OFICIALES_CIT;
       setSectores(listaSectores);
       setMisPropuestas(propuestasData);
+
+      const nombreDesdeSesion = [user.nombre, user.apellido]
+        .filter(Boolean)
+        .join(" ")
+        .trim();
+
       setForm((prev) => ({
         ...prev,
+        nombre_organismo: prev.nombre_organismo || nombreDesdeSesion,
         email_contacto: prev.email_contacto || user.email || "",
         sector: prev.sector || listaSectores[0]?.codigo || "",
       }));
+
+      // Enriquecer en segundo plano con razón social y teléfono del perfil sin bloquear el formulario
+      void getProfileByUserId(user.id)
+        .then((perfilData) => {
+          if (!perfilData) return;
+          const razon = perfilData.razon_social?.trim() || "";
+          const tel = perfilData.telefono_whatsapp?.trim() || "";
+          if (!razon && !tel) return;
+          setForm((prev) => ({
+            ...prev,
+            nombre_organismo:
+              razon && (!prev.nombre_organismo || prev.nombre_organismo === nombreDesdeSesion)
+                ? razon
+                : prev.nombre_organismo,
+            telefono_contacto: prev.telefono_contacto || tel,
+          }));
+        })
+        .catch(() => {});
     } catch (err) {
       const sectoresFallback = await sectoresPromise;
       setSectores(
@@ -230,11 +256,10 @@ export default function Propuestas() {
       !telefonoContacto ||
       !titulo ||
       !sector ||
-      !problematica ||
-      !bienesRecursos
+      !problematica
     ) {
       setError(
-        "Todos los datos del organismo, de la propuesta y de los bienes o recursos son obligatorios.",
+        "Los datos del solicitante/organismo, el nombre, el área y la descripción de la propuesta son obligatorios.",
       );
       return;
     }
@@ -609,14 +634,13 @@ export default function Propuestas() {
                   htmlFor="prop-bienes"
                   className="mb-1.5 block text-xs font-medium text-gh-text"
                 >
-                  7. Bienes, equipamiento o recursos que propone *
+                  7. Bienes, equipamiento o recursos que propone (opcional)
                 </label>
                 <textarea
                   id="prop-bienes"
                   name="bienes_recursos"
-                  required
                   rows={3}
-                  placeholder="Detallá los equipos, insumos, instalaciones o personal técnico que la organización aporta para llevar adelante el servicio…"
+                  placeholder="Opcional: si aportás equipos, muestras, instalaciones o personal técnico, detallalo aquí…"
                   value={form.bienes_recursos}
                   onChange={handleChange}
                   className="input-base"

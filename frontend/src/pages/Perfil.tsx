@@ -22,7 +22,7 @@ import type {
   Propuesta,
   Solicitud,
 } from "../domain/entidades";
-import { labelDeRol } from "../domain/roles";
+import { esPersonalCIT, labelDeRol } from "../domain/roles";
 import {
   formatearFecha,
   formatearPrecio,
@@ -35,6 +35,7 @@ import {
   getProfileByUserId,
   updateProfile,
 } from "../services/profileService";
+import { uploadImagen, validateImageFile } from "../services/mediaService";
 import { deletePropuesta } from "../services/propuestasService";
 import { deleteSolicitud } from "../services/solicitudesService";
 
@@ -114,6 +115,7 @@ export default function Perfil() {
 
   const [loading, setLoading] = useState(true);
   const [savingProfile, setSavingProfile] = useState(false);
+  const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const [savingPassword, setSavingPassword] = useState(false);
   const [error, setError] = useState("");
   const [feedback, setFeedback] = useState("");
@@ -177,6 +179,32 @@ export default function Perfil() {
   const handlePasswordChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const { name, value } = e.target;
     setPasswordForm((prev) => ({ ...prev, [name]: value }));
+  };
+
+  const handleAvatarFileChange = async (
+    e: React.ChangeEvent<HTMLInputElement>,
+  ) => {
+    const file = e.target.files?.[0] ?? null;
+    if (!file) return;
+    const errMsg = validateImageFile(file);
+    if (errMsg) {
+      setError(errMsg);
+      e.target.value = "";
+      return;
+    }
+    setError("");
+    setFeedback("");
+    setUploadingAvatar(true);
+    try {
+      const url = await uploadImagen(file);
+      setForm((prev) => ({ ...prev, avatar_url: url }));
+      setFeedback("Foto cargada. Hacé clic en Guardar cambios para aplicarla en tu perfil.");
+    } catch (err) {
+      setError(getApiError(err, "No se pudo subir la foto de perfil."));
+    } finally {
+      setUploadingAvatar(false);
+      e.target.value = "";
+    }
   };
 
   const handleSaveProfile = async (e: React.FormEvent<HTMLFormElement>) => {
@@ -300,6 +328,8 @@ export default function Perfil() {
   };
 
   if (!user) return null;
+
+  const isCIT = esPersonalCIT(user.rol);
 
   const nombreVisible = obtenerNombreVisible({
     nombre: form.first_name || user.nombre,
@@ -447,26 +477,28 @@ export default function Perfil() {
               </div>
             </dl>
 
-            <div className="grid grid-cols-3 gap-2 border-t border-gh-elevated pt-4 text-center">
-              <div className="rounded-lg border border-gh-elevated bg-gh-canvas p-2">
-                <p className="text-lg font-bold text-gh-text">
-                  {propuestas.length}
-                </p>
-                <p className="text-xs text-gh-muted">Propuestas</p>
+            {!isCIT && (
+              <div className="grid grid-cols-3 gap-2 border-t border-gh-elevated pt-4 text-center">
+                <div className="rounded-lg border border-gh-elevated bg-gh-canvas p-2">
+                  <p className="text-lg font-bold text-gh-text">
+                    {propuestas.length}
+                  </p>
+                  <p className="text-xs text-gh-muted">Propuestas</p>
+                </div>
+                <div className="rounded-lg border border-gh-elevated bg-gh-canvas p-2">
+                  <p className="text-lg font-bold text-gh-text">
+                    {serviciosContratados.length}
+                  </p>
+                  <p className="text-xs text-gh-muted">Servicios</p>
+                </div>
+                <div className="rounded-lg border border-gh-elevated bg-gh-canvas p-2">
+                  <p className="text-lg font-bold text-gh-text">
+                    {capacitaciones.length}
+                  </p>
+                  <p className="text-xs text-gh-muted">Capacitaciones</p>
+                </div>
               </div>
-              <div className="rounded-lg border border-gh-elevated bg-gh-canvas p-2">
-                <p className="text-lg font-bold text-gh-text">
-                  {serviciosContratados.length}
-                </p>
-                <p className="text-xs text-gh-muted">Servicios</p>
-              </div>
-              <div className="rounded-lg border border-gh-elevated bg-gh-canvas p-2">
-                <p className="text-lg font-bold text-gh-text">
-                  {capacitaciones.length}
-                </p>
-                <p className="text-xs text-gh-muted">Capacitaciones</p>
-              </div>
-            </div>
+            )}
           </Card>
 
           {/* Seguridad: Cambio de contraseña */}
@@ -613,22 +645,45 @@ export default function Perfil() {
                   />
                 </div>
 
-                <div className="sm:col-span-2">
+                <div className="sm:col-span-2 space-y-2 rounded-lg border border-gh-border bg-gh-canvas p-3">
                   <label
-                    htmlFor="perfil-avatar"
-                    className="mb-1.5 block text-xs font-medium text-gh-text"
+                    htmlFor="perfil-avatar-file"
+                    className="block text-xs font-medium text-gh-text"
                   >
-                    URL del avatar (opcional)
+                    Subir foto de perfil desde tu PC (PNG, JPG o WEBP — máx. 5 MB)
                   </label>
-                  <input
-                    id="perfil-avatar"
-                    name="avatar_url"
-                    type="url"
-                    placeholder="https://ejemplo.com/mi-avatar.png"
-                    value={form.avatar_url}
-                    onChange={handleProfileChange}
-                    className="input-base"
-                  />
+                  <div className="flex flex-wrap items-center gap-3">
+                    <input
+                      id="perfil-avatar-file"
+                      type="file"
+                      accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp"
+                      disabled={uploadingAvatar}
+                      onChange={(e) => void handleAvatarFileChange(e)}
+                      className="block flex-1 text-xs text-gh-muted file:mr-4 file:rounded-md file:border-0 file:bg-gh-elevated file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-gh-text hover:file:bg-gh-border"
+                    />
+                    {uploadingAvatar && (
+                      <span className="text-xs text-cit-accent-emphasis">
+                        Subiendo foto…
+                      </span>
+                    )}
+                  </div>
+                  <div className="pt-1">
+                    <label
+                      htmlFor="perfil-avatar"
+                      className="mb-1 block text-[11px] text-gh-muted"
+                    >
+                      O pegá una URL del avatar (opcional)
+                    </label>
+                    <input
+                      id="perfil-avatar"
+                      name="avatar_url"
+                      type="url"
+                      placeholder="https://ejemplo.com/mi-avatar.png"
+                      value={form.avatar_url}
+                      onChange={handleProfileChange}
+                      className="input-base text-xs"
+                    />
+                  </div>
                 </div>
 
                 {/* Campos administrativos protegidos (solo lectura) */}
@@ -675,8 +730,10 @@ export default function Perfil() {
             </form>
           </Card>
 
-          {/* 2. Sección Mis Propuestas */}
-          <Card className="space-y-4">
+          {/* 2. Secciones de actividad personal (solo usuarios/productores) */}
+          {!isCIT && (
+            <>
+              <Card className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gh-elevated pb-3">
               <div>
                 <h2 className="text-lg font-semibold text-gh-text">
@@ -911,6 +968,8 @@ export default function Perfil() {
               </div>
             )}
           </Card>
+            </>
+          )}
         </div>
       </div>
 

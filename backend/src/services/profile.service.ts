@@ -246,14 +246,53 @@ export const listMisCapacitaciones = async (userId: number) => {
     });
 };
 
+export interface SolicitudInscripcionInput {
+    nombre_completo?: unknown;
+    edad?: unknown;
+    correo?: unknown;
+    dni?: unknown;
+}
+
 export const inscribirCapacitacion = async (
     userId: number,
     publicacionId: number,
+    input: SolicitudInscripcionInput = {},
 ) => {
     assertValidUserId(userId);
     if (!Number.isInteger(publicacionId) || publicacionId <= 0) {
         throw validationError(
             "El identificador de la capacitación no es válido.",
+        );
+    }
+
+    const nombreCompleto =
+        typeof input.nombre_completo === "string"
+            ? input.nombre_completo.trim()
+            : "";
+    if (nombreCompleto.length < 3 || nombreCompleto.length > 150) {
+        throw validationError(
+            "Ingresá tu nombre completo (entre 3 y 150 caracteres).",
+        );
+    }
+
+    const edadNum = Number(input.edad);
+    if (!Number.isInteger(edadNum) || edadNum < 14 || edadNum > 110) {
+        throw validationError(
+            "Ingresá una edad válida (entre 14 y 110 años).",
+        );
+    }
+
+    const correo =
+        typeof input.correo === "string" ? input.correo.trim().toLowerCase() : "";
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correo) || correo.length > 160) {
+        throw validationError("Ingresá un correo electrónico válido.");
+    }
+
+    const dniRaw = typeof input.dni === "string" ? input.dni.trim() : "";
+    const dniLimpio = dniRaw.replace(/[.\s-]/g, "");
+    if (!/^\d{6,12}$/.test(dniLimpio)) {
+        throw validationError(
+            "Ingresá un DNI válido (solo números, entre 6 y 12 dígitos).",
         );
     }
 
@@ -281,21 +320,43 @@ export const inscribirCapacitacion = async (
         },
     });
 
-    if (existente) {
-        throw conflictError("Ya te encontrás inscripto en esta capacitación.");
+    if (existente && existente.estado !== "RECHAZADO") {
+        throw conflictError(
+            existente.estado === "PENDIENTE"
+                ? "Ya tenés una solicitud de inscripción pendiente para esta capacitación."
+                : "Ya te encontrás inscripto en esta capacitación.",
+        );
     }
 
-    const creada = await InscripcionCapacitacion.create({
-        user_id: userId,
-        publicacion_id: publicacionId,
-        estado: "INSCRIPTO",
-    });
+    let inscripcionId: number;
+    if (existente && existente.estado === "RECHAZADO") {
+        await existente.update({
+            estado: "PENDIENTE",
+            nombre_completo: nombreCompleto,
+            edad: edadNum,
+            correo,
+            dni: dniLimpio,
+            observaciones: null,
+        });
+        inscripcionId = existente.id;
+    } else {
+        const creada = await InscripcionCapacitacion.create({
+            user_id: userId,
+            publicacion_id: publicacionId,
+            estado: "PENDIENTE",
+            nombre_completo: nombreCompleto,
+            edad: edadNum,
+            correo,
+            dni: dniLimpio,
+        });
+        inscripcionId = creada.id;
+    }
 
     void notificacionService
         .notificarAPersonalCIT({
             tipo: "ACTIVIDAD_USUARIO",
-            titulo: `Nueva inscripción: ${publicacion.titulo}`,
-            mensaje: `Un usuario se inscribió en la actividad "${publicacion.titulo}".`,
+            titulo: `Nueva solicitud de inscripción: ${publicacion.titulo}`,
+            mensaje: `${nombreCompleto} (DNI ${dniLimpio}, ${edadNum} años) solicitó inscribirse en "${publicacion.titulo}".`,
             enlace: "/capacitaciones",
             referencia_tipo: "publicacion",
             referencia_id: publicacionId,
@@ -303,7 +364,7 @@ export const inscribirCapacitacion = async (
         })
         .catch(() => {});
 
-    return InscripcionCapacitacion.findByPk(creada.id, {
+    return InscripcionCapacitacion.findByPk(inscripcionId, {
         include: [
             {
                 model: Publicacion,
@@ -356,7 +417,7 @@ export const updateEstadoInscripcionCapacitacion = async (
 
     if (!ESTADOS_INSCRIPCION.includes(estadoUpper)) {
         throw validationError(
-            "El estado de inscripción debe ser INSCRIPTO, EN_CURSO o FINALIZADO.",
+            "El estado de inscripción debe ser PENDIENTE, INSCRIPTO, EN_CURSO, FINALIZADO o RECHAZADO.",
         );
     }
 
@@ -365,6 +426,7 @@ export const updateEstadoInscripcionCapacitacion = async (
         throw notFoundError("Inscripción no encontrada.");
     }
 
+    const estadoAnterior = inscripcion.estado;
     inscripcion.estado = estadoUpper;
     if (observaciones !== undefined) {
         inscripcion.observaciones =
@@ -391,22 +453,41 @@ export const updateEstadoInscripcionCapacitacion = async (
     });
 
     const etiquetaEstado =
-        estadoUpper === "EN_CURSO"
-            ? "En curso"
-            : estadoUpper === "FINALIZADO"
-              ? "Finalizado"
-              : "Inscripto";
+        estadoUpper === "PENDIENTE"
+            ? "Pendiente de aprobación"
+            : estadoUpper === "EN_CURSO"
+              ? "En curso"
+              : estadoUpper === "FINALIZADO"
+                ? "Finalizado"
+                : estadoUpper === "RECHAZADO"
+                  ? "Rechazado"
+                  : "Inscripto";
     const tituloCurso =
         actualizada?.Publicacion?.titulo || `Capacitación #${inscripcion.publicacion_id}`;
+
+    let notifTitulo = `Capacitación actualizada: ${etiquetaEstado}`;
+    let notifMensaje =
+        inscripcion.observaciones ||
+        `Tu inscripción en "${tituloCurso}" pasó al estado ${etiquetaEstado}.`;
+
+    if (estadoUpper === "INSCRIPTO" && estadoAnterior === "PENDIENTE") {
+        notifTitulo = `Inscripción aceptada: ${tituloCurso}`;
+        notifMensaje =
+            inscripcion.observaciones ||
+            `Tu solicitud de inscripción en "${tituloCurso}" fue aceptada. ¡Tu cupo está confirmado!`;
+    } else if (estadoUpper === "RECHAZADO") {
+        notifTitulo = `Inscripción rechazada: ${tituloCurso}`;
+        notifMensaje = inscripcion.observaciones
+            ? `Tu solicitud de inscripción en "${tituloCurso}" fue rechazada. Motivo: ${inscripcion.observaciones}`
+            : `Tu solicitud de inscripción en "${tituloCurso}" fue rechazada por el equipo del CIT.`;
+    }
 
     await notificacionService
         .crearNotificacionParaUsuario({
             userId: inscripcion.user_id,
             tipo: "ACTIVIDAD_USUARIO",
-            titulo: `Capacitación actualizada: ${etiquetaEstado}`,
-            mensaje:
-                inscripcion.observaciones ||
-                `Tu inscripción en "${tituloCurso}" pasó al estado ${etiquetaEstado}.`,
+            titulo: notifTitulo,
+            mensaje: notifMensaje,
             enlace: "/mis-servicios?tab=capacitaciones",
             referencia_tipo: "publicacion",
             referencia_id: inscripcion.publicacion_id,

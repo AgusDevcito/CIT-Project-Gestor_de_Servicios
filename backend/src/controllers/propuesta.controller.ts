@@ -88,6 +88,7 @@ export const dictaminarPropuestaCIT = asyncHandler(async (req: Request, res: Res
     const {
         decision,
         justificacion,
+        publicar_servicio,
         servicio_nombre,
         servicio_description,
         servicio_precio,
@@ -99,6 +100,7 @@ export const dictaminarPropuestaCIT = asyncHandler(async (req: Request, res: Res
         justificacion,
         user.id,
         {
+            publicar_servicio,
             servicio_nombre,
             servicio_description,
             servicio_precio,

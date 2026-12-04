@@ -5,7 +5,6 @@ import { useAuth } from "../context/useAuth";
 import { esPersonalCIT, labelDeRol, type Rol } from "../domain/roles";
 import { useOnlineStatus } from "../hooks/useOnlineStatus";
 import { useTheme } from "../hooks/useTheme";
-import { env } from "../lib/env";
 import {
   obtenerInicialesUsuario,
   obtenerNombreVisible,
@@ -20,6 +19,7 @@ interface NavItemConfig {
   end: boolean;
   icon: ReactNode;
   onlyCIT?: boolean;
+  hideForCIT?: boolean;
   requireAuth?: boolean;
 }
 
@@ -59,6 +59,7 @@ const NAV_LINKS: readonly NavItemConfig[] = [
     label: "Mis Servicios",
     end: false,
     requireAuth: true,
+    hideForCIT: true,
     icon: (
       <svg viewBox="0 0 16 16" fill="currentColor" className="h-4 w-4 shrink-0" aria-hidden="true">
         <path d="M1.75 2.5a.25.25 0 0 0-.25.25v10.5c0 .138.112.25.25.25h12.5a.25.25 0 0 0 .25-.25v-8.5a.25.25 0 0 0-.25-.25H7.5c-.55 0-1.07-.26-1.4-.7l-.9-1.2a.25.25 0 0 0-.2-.1Zm-.25-1.5h3.7c.55 0 1.07.26 1.4.7l.9 1.2a.25.25 0 0 0 .2.1h6.55c.966 0 1.75.784 1.75 1.75v8.5A1.75 1.75 0 0 1 14.25 15H1.75A1.75 1.75 0 0 1 0 13.25V2.75C0 1.784.784 1 1.75 1Z" />
@@ -102,6 +103,7 @@ const NAV_LINKS: readonly NavItemConfig[] = [
     to: "/proponer",
     label: "Proponer",
     end: false,
+    hideForCIT: true,
     icon: (
       <svg viewBox="0 0 16 16" fill="currentColor" className="h-4 w-4 shrink-0" aria-hidden="true">
         <path d="M1.5 3.25a2.25 2.25 0 1 1 3 2.122v5.256a2.251 2.251 0 1 1-1.5 0V5.372A2.25 2.25 0 0 1 1.5 3.25Zm5.677-.177L9.573.677A.25.25 0 0 1 10 .854V2.5h1A2.5 2.5 0 0 1 13.5 5v5.628a2.251 2.251 0 1 1-1.5 0V5a1 1 0 0 0-1-1h-1v1.646a.25.25 0 0 1-.427.177L7.177 3.427a.25.25 0 0 1 0-.354ZM3.75 2.5a.75.75 0 1 0 0 1.5.75.75 0 0 0 0-1.5Zm0 9.5a.75.75 0 1 0 0 1.5.75.75 0 0 0 0-1.5Zm8.25.75a.75.75 0 1 0 1.5 0 .75.75 0 0 0-1.5 0Z" />
@@ -439,6 +441,7 @@ export default function Layout() {
               </p>
               {NAV_LINKS.filter((item) => {
                 if (item.onlyCIT && !esPersonalCIT(user?.rol)) return false;
+                if (item.hideForCIT && esPersonalCIT(user?.rol)) return false;
                 if (item.requireAuth && !user) return false;
                 return true;
               }).map(({ to, label, end, icon }) => {
@@ -549,17 +552,13 @@ export default function Layout() {
               </div>
 
               <div className="flex flex-wrap items-center gap-3">
-                <a
-                  href={`https://wa.me/${env.citWhatsappNumber}?text=${encodeURIComponent(
-                    "Hola, necesito ayuda o información sobre los servicios de CITio.",
-                  )}`}
-                  target="_blank"
-                  rel="noreferrer"
+                <Link
+                  to={user ? "/mensajes" : "/login"}
                   className="inline-flex items-center gap-1.5 rounded-md border border-cit-accent/50 bg-cit-accent/10 px-3 py-1.5 font-semibold text-cit-accent-emphasis transition-colors hover:bg-cit-accent hover:text-white"
                 >
-                  <span aria-hidden="true">💬</span>
-                  <span>Mesa de ayuda por WhatsApp</span>
-                </a>
+                  <span aria-hidden="true">📩</span>
+                  <span>Consultas en línea (Chat CITio)</span>
+                </Link>
               </div>
             </div>
           </footer>

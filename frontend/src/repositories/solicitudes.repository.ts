@@ -28,6 +28,7 @@ export const mapearSolicitud = (dto: SolicitudDTO): Solicitud => ({
   resultado_archivo_url: dto.resultado_archivo_url ?? null,
   resultado_nombre: dto.resultado_nombre ?? null,
   resultado_observaciones: dto.resultado_observaciones ?? null,
+  resultado_dictamen: dto.resultado_dictamen ?? null,
   fecha_entrega_resultado: dto.fecha_entrega_resultado ?? null,
   beneficiario_nombre: dto.beneficiario_nombre ?? null,
   beneficiario_dni_cuit: dto.beneficiario_dni_cuit ?? null,
@@ -88,7 +89,12 @@ export const subirResultadoSolicitud = async (
   input: SubirResultadoSolicitudInput,
 ): Promise<{ msg: string; data: Solicitud }> => {
   const formData = new FormData();
-  formData.append("resultado", input.archivo);
+  if (input.archivo) {
+    formData.append("resultado", input.archivo);
+  }
+  if (input.dictamen) {
+    formData.append("resultado_dictamen", input.dictamen);
+  }
   if (input.observaciones !== undefined) {
     formData.append("resultado_observaciones", input.observaciones);
   }
@@ -103,7 +109,7 @@ export const subirResultadoSolicitud = async (
   return {
     msg:
       data.msg ||
-      "Resultado técnico adjuntado y entregado digitalmente al solicitante.",
+      "Resultado técnico emitido y notificado digitalmente al solicitante.",
     data: mapearSolicitud(data.data),
   };
 };

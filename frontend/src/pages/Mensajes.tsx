@@ -6,6 +6,7 @@ import {
   Badge,
   Button,
   Card,
+  DocumentPreviewModal,
   EmptyState,
   PageHeader,
   Skeleton,
@@ -34,8 +35,36 @@ import {
   updateEstadoConversacion,
 } from "../services/conversacionesService";
 
-const MAX_FILE_BYTES = 5 * 1024 * 1024;
-const ALLOWED_EXT = [".pdf", ".png", ".jpg", ".jpeg"];
+const MAX_FILE_BYTES = 10 * 1024 * 1024;
+const ALLOWED_EXT = [".pdf", ".png", ".jpg", ".jpeg", ".webp"];
+
+const URL_REGEX = /(https?:\/\/[^\s<>"']+|www\.[^\s<>"']+)/gi;
+
+function renderTextoConEnlaces(texto: string, esPropio: boolean) {
+  const partes = texto.split(URL_REGEX);
+  return partes.map((parte, idx) => {
+    if (!parte) return null;
+    if (/^(https?:\/\/|www\.)/i.test(parte)) {
+      const href = /^https?:\/\//i.test(parte) ? parte : `https://${parte}`;
+      return (
+        <a
+          key={idx}
+          href={href}
+          target="_blank"
+          rel="noopener noreferrer"
+          className={`underline break-all font-medium ${
+            esPropio
+              ? "text-white hover:text-white/80"
+              : "text-status-info hover:underline"
+          }`}
+        >
+          {parte}
+        </a>
+      );
+    }
+    return <span key={idx}>{parte}</span>;
+  });
+}
 
 const etiquetaTipo = (tipo: TipoConversacion): string => {
   if (tipo === "SERVICIO") return "Servicio STAN";
@@ -84,7 +113,13 @@ function ChatAvatar({
   );
 }
 
-function MensajeAdjunto({ mensaje }: { mensaje: MensajeChat }) {
+function MensajeAdjunto({
+  mensaje,
+  onPreviewDocumento,
+}: {
+  mensaje: MensajeChat;
+  onPreviewDocumento: (endpoint: string, nombre: string) => void;
+}) {
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const esImagen = Boolean(mensaje.archivo_tipo?.startsWith("image/"));
@@ -108,7 +143,14 @@ function MensajeAdjunto({ mensaje }: { mensaje: MensajeChat }) {
     };
   }, [esImagen, mensaje.id, mensaje.archivo_url]);
 
-  const handleDescargar = async () => {
+  const handleVerODescargar = async () => {
+    if (!esImagen) {
+      onPreviewDocumento(
+        `/mensajes/${mensaje.id}/archivo`,
+        mensaje.archivo_nombre || `documento-${mensaje.id}.pdf`,
+      );
+      return;
+    }
     setLoading(true);
     try {
       const { blob } = await fetchAdjuntoMensaje(mensaje.id);
@@ -128,23 +170,36 @@ function MensajeAdjunto({ mensaje }: { mensaje: MensajeChat }) {
   return (
     <div className="mt-2 space-y-1.5">
       {esImagen && previewUrl && (
-        <a href={previewUrl} target="_blank" rel="noreferrer" className="block">
+        <button
+          type="button"
+          onClick={() =>
+            onPreviewDocumento(
+              `/mensajes/${mensaje.id}/archivo`,
+              mensaje.archivo_nombre || `imagen-${mensaje.id}.png`,
+            )
+          }
+          className="block"
+        >
           <img
             src={previewUrl}
             alt={mensaje.archivo_nombre || "Imagen adjunta"}
             className="max-h-56 rounded-lg border border-white/15 object-contain"
           />
-        </a>
+        </button>
       )}
       <button
         type="button"
-        onClick={() => void handleDescargar()}
+        onClick={() => void handleVerODescargar()}
         disabled={loading}
         className="inline-flex items-center gap-1.5 rounded-md border border-white/20 bg-black/20 px-2.5 py-1 text-xs font-medium text-inherit hover:bg-black/35 disabled:opacity-60"
       >
         <span aria-hidden="true">{esImagen ? "🖼️" : "📄"}</span>
         <span className="max-w-[200px] truncate">
-          {loading ? "Descargando…" : mensaje.archivo_nombre || "Descargar archivo"}
+          {loading
+            ? "Descargando…"
+            : esImagen
+              ? mensaje.archivo_nombre || "Descargar imagen"
+              : `Ver PDF: ${mensaje.archivo_nombre || "Documento"}`}
         </span>
       </button>
     </div>
@@ -189,6 +244,10 @@ export default function Mensajes() {
   const [updatingEstado, setUpdatingEstado] = useState(false);
   const [liveConnected, setLiveConnected] = useState(false);
   const [error, setError] = useState("");
+  const [docPreview, setDocPreview] = useState<{
+    endpoint: string;
+    fileName: string;
+  } | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const bottomRef = useRef<HTMLDivElement | null>(null);
@@ -331,12 +390,12 @@ export default function Mensajes() {
     }
     const lower = file.name.toLowerCase();
     if (!ALLOWED_EXT.some((ext) => lower.endsWith(ext))) {
-      setError("Solo se permiten imágenes PNG/JPG o documentos PDF.");
+      setError("Solo se permiten imágenes PNG/JPG/WEBP o documentos PDF.");
       e.target.value = "";
       return;
     }
     if (file.size > MAX_FILE_BYTES) {
-      setError("El archivo supera el tamaño máximo de 5 MB.");
+      setError("El archivo supera el tamaño máximo de 10 MB.");
       e.target.value = "";
       return;
     }
@@ -832,12 +891,17 @@ export default function Mensajes() {
                           </div>
 
                           {msg.contenido && (
-                            <p className="whitespace-pre-line leading-relaxed">
-                              {msg.contenido}
+                            <p className="whitespace-pre-line break-words leading-relaxed">
+                              {renderTextoConEnlaces(msg.contenido, esPropio)}
                             </p>
                           )}
 
-                          <MensajeAdjunto mensaje={msg} />
+                          <MensajeAdjunto
+                            mensaje={msg}
+                            onPreviewDocumento={(endpoint, fileName) =>
+                              setDocPreview({ endpoint, fileName })
+                            }
+                          />
 
                           <p className="mt-1 text-right text-[10px] opacity-70">
                             {formatearFecha(msg.createdAt)}
@@ -931,6 +995,14 @@ export default function Mensajes() {
           )}
         </div>
       </div>
+
+      <DocumentPreviewModal
+        open={Boolean(docPreview)}
+        onClose={() => setDocPreview(null)}
+        title={docPreview?.fileName || "Vista previa de archivo"}
+        endpoint={docPreview?.endpoint ?? null}
+        fileName={docPreview?.fileName ?? null}
+      />
     </div>
   );
 }

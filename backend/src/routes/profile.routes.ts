@@ -113,9 +113,15 @@ profileRouter.post(
     const data = await profileService.inscribirCapacitacion(
       user.id,
       Number(req.params.publicacionId),
+      {
+        nombre_completo: req.body?.nombre_completo,
+        edad: req.body?.edad,
+        correo: req.body?.correo,
+        dni: req.body?.dni,
+      },
     );
     res.status(201).json({
-      msg: "Inscripción registrada exitosamente en la capacitación.",
+      msg: "Solicitud de inscripción enviada. El equipo del CIT la revisará a la brevedad.",
       data,
     });
   }),

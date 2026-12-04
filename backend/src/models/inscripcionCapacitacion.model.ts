@@ -10,7 +10,13 @@ import { sequelize } from "../config/db.js";
 import type { Publicacion } from "./publicacion.model.js";
 import type { User } from "./user.model.js";
 
-export const ESTADOS_INSCRIPCION = ["INSCRIPTO", "EN_CURSO", "FINALIZADO"] as const;
+export const ESTADOS_INSCRIPCION = [
+    "PENDIENTE",
+    "INSCRIPTO",
+    "EN_CURSO",
+    "FINALIZADO",
+    "RECHAZADO",
+] as const;
 export type EstadoInscripcion = (typeof ESTADOS_INSCRIPCION)[number];
 
 export class InscripcionCapacitacion extends Model<
@@ -21,6 +27,10 @@ export class InscripcionCapacitacion extends Model<
     declare user_id: number;
     declare publicacion_id: number;
     declare estado: CreationOptional<EstadoInscripcion>;
+    declare nombre_completo: CreationOptional<string | null>;
+    declare edad: CreationOptional<number | null>;
+    declare correo: CreationOptional<string | null>;
+    declare dni: CreationOptional<string | null>;
     declare observaciones: CreationOptional<string | null>;
     declare createdAt: CreationOptional<Date>;
     declare updatedAt: CreationOptional<Date>;
@@ -37,7 +47,27 @@ InscripcionCapacitacion.init(
         estado: {
             type: DataTypes.STRING(30),
             allowNull: false,
-            defaultValue: "INSCRIPTO",
+            defaultValue: "PENDIENTE",
+        },
+        nombre_completo: {
+            type: DataTypes.STRING(150),
+            allowNull: true,
+            defaultValue: null,
+        },
+        edad: {
+            type: DataTypes.INTEGER,
+            allowNull: true,
+            defaultValue: null,
+        },
+        correo: {
+            type: DataTypes.STRING(160),
+            allowNull: true,
+            defaultValue: null,
+        },
+        dni: {
+            type: DataTypes.STRING(20),
+            allowNull: true,
+            defaultValue: null,
         },
         observaciones: {
             type: DataTypes.STRING(255),

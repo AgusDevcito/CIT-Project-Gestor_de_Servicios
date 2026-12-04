@@ -48,6 +48,14 @@ export default function PublicacionDetalle() {
   const [togglingEstado, setTogglingEstado] = useState(false);
   const [enrolling, setEnrolling] = useState(false);
   const [enrolled, setEnrolled] = useState(false);
+  const [modalInscripcionAbierto, setModalInscripcionAbierto] = useState(false);
+  const [formInscripcion, setFormInscripcion] = useState({
+    nombre_completo: "",
+    edad: "",
+    correo: "",
+    dni: "",
+  });
+  const [errorInscripcion, setErrorInscripcion] = useState("");
 
   // Lightbox para ampliar imagen
   const [imagenAmpliada, setImagenAmpliada] =
@@ -161,21 +169,66 @@ export default function PublicacionDetalle() {
     }
   };
 
-  const handleInscribirse = async () => {
+  const abrirModalInscripcion = () => {
+    if (!user) return;
+    const nombrePrecargado =
+      [user.nombre, user.apellido].filter(Boolean).join(" ").trim() ||
+      obtenerNombreVisible(user);
+    setFormInscripcion({
+      nombre_completo: nombrePrecargado,
+      edad: "",
+      correo: user.email || "",
+      dni: "",
+    });
+    setErrorInscripcion("");
+    setModalInscripcionAbierto(true);
+  };
+
+  const handleInscribirse = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
     if (!publicacion) return;
+    const nombreCompleto = formInscripcion.nombre_completo.trim();
+    const edadNum = Number(formInscripcion.edad);
+    const correo = formInscripcion.correo.trim();
+    const dniLimpio = formInscripcion.dni.trim().replace(/[.\s-]/g, "");
+
+    if (nombreCompleto.length < 3) {
+      setErrorInscripcion("Ingresá tu nombre completo (mínimo 3 caracteres).");
+      return;
+    }
+    if (!Number.isInteger(edadNum) || edadNum < 14 || edadNum > 110) {
+      setErrorInscripcion("Ingresá una edad válida (entre 14 y 110 años).");
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correo)) {
+      setErrorInscripcion("Ingresá un correo electrónico válido.");
+      return;
+    }
+    if (!/^\d{6,12}$/.test(dniLimpio)) {
+      setErrorInscripcion("Ingresá un DNI válido (6 a 12 dígitos, sin letras).");
+      return;
+    }
+
     setError("");
     setFeedback("");
+    setErrorInscripcion("");
     setEnrolling(true);
     try {
-      const res = await enrollInCapacitacion(publicacion.id);
+      const res = await enrollInCapacitacion(publicacion.id, {
+        nombre_completo: nombreCompleto,
+        edad: edadNum,
+        correo,
+        dni: dniLimpio,
+      });
       setEnrolled(true);
+      setModalInscripcionAbierto(false);
       setFeedback(
         res.msg ||
-          "Tu inscripción fue registrada correctamente. Podés consultarla en Mi Perfil → Mis Capacitaciones.",
+          "Solicitud de inscripción enviada. El equipo del CIT la revisará a la brevedad.",
       );
     } catch (err) {
-      setError(
-        getApiError(err, "No se pudo registrar la inscripción a la capacitación."),
+      setErrorInscripcion(
+        getApiError(err, "No se pudo registrar la solicitud de inscripción."),
       );
     } finally {
       setEnrolling(false);
@@ -283,6 +336,7 @@ export default function PublicacionDetalle() {
         </div>
 
         {user &&
+          !isCIT &&
           ["capacitacion", "inscripcion", "jornada"].includes(
             publicacion.tipo_contenido,
           ) && (
@@ -301,9 +355,9 @@ export default function PublicacionDetalle() {
                 variant={enrolled ? "secondary" : "primary"}
                 disabled={enrolled}
                 loading={enrolling}
-                onClick={() => void handleInscribirse()}
+                onClick={abrirModalInscripcion}
               >
-                {enrolled ? "Inscripción registrada" : "Inscribirme a esta capacitación"}
+                {enrolled ? "Solicitud enviada" : "Inscribirme a esta capacitación"}
               </Button>
             </div>
           )}
@@ -482,6 +536,127 @@ export default function PublicacionDetalle() {
           )}
         </Card>
       )}
+
+      {/* Modal de solicitud de inscripción */}
+      <Modal
+        open={modalInscripcionAbierto}
+        onClose={() => {
+          if (!enrolling) setModalInscripcionAbierto(false);
+        }}
+        title={`Inscripción: ${publicacion.titulo}`}
+      >
+        <form
+          onSubmit={(e) => void handleInscribirse(e)}
+          className="space-y-4"
+        >
+          <p className="text-xs leading-relaxed text-gh-muted">
+            Completá tus datos para enviar la solicitud de inscripción. El equipo del CIT revisará tu pedido y te notificará cuando sea aprobado.
+          </p>
+          {errorInscripcion && (
+            <Alert variant="error" onDismiss={() => setErrorInscripcion("")}>
+              {errorInscripcion}
+            </Alert>
+          )}
+          <div>
+            <label
+              htmlFor="pub-insc-nombre"
+              className="mb-1 block text-xs font-medium text-gh-muted"
+            >
+              Nombre completo *
+            </label>
+            <input
+              id="pub-insc-nombre"
+              type="text"
+              required
+              minLength={3}
+              maxLength={150}
+              value={formInscripcion.nombre_completo}
+              onChange={(e) =>
+                setFormInscripcion((prev) => ({
+                  ...prev,
+                  nombre_completo: e.target.value,
+                }))
+              }
+              className="input-base"
+            />
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <label
+                htmlFor="pub-insc-dni"
+                className="mb-1 block text-xs font-medium text-gh-muted"
+              >
+                DNI *
+              </label>
+              <input
+                id="pub-insc-dni"
+                type="text"
+                inputMode="numeric"
+                required
+                placeholder="Ej. 38123456"
+                value={formInscripcion.dni}
+                onChange={(e) =>
+                  setFormInscripcion((prev) => ({ ...prev, dni: e.target.value }))
+                }
+                className="input-base"
+              />
+            </div>
+            <div>
+              <label
+                htmlFor="pub-insc-edad"
+                className="mb-1 block text-xs font-medium text-gh-muted"
+              >
+                Edad *
+              </label>
+              <input
+                id="pub-insc-edad"
+                type="number"
+                required
+                min={14}
+                max={110}
+                placeholder="Ej. 32"
+                value={formInscripcion.edad}
+                onChange={(e) =>
+                  setFormInscripcion((prev) => ({ ...prev, edad: e.target.value }))
+                }
+                className="input-base"
+              />
+            </div>
+          </div>
+          <div>
+            <label
+              htmlFor="pub-insc-correo"
+              className="mb-1 block text-xs font-medium text-gh-muted"
+            >
+              Correo electrónico *
+            </label>
+            <input
+              id="pub-insc-correo"
+              type="email"
+              required
+              maxLength={160}
+              value={formInscripcion.correo}
+              onChange={(e) =>
+                setFormInscripcion((prev) => ({ ...prev, correo: e.target.value }))
+              }
+              className="input-base"
+            />
+          </div>
+          <div className="flex items-center justify-end gap-2 border-t border-gh-border pt-3">
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={enrolling}
+              onClick={() => setModalInscripcionAbierto(false)}
+            >
+              Cancelar
+            </Button>
+            <Button type="submit" variant="primary" loading={enrolling}>
+              Enviar solicitud
+            </Button>
+          </div>
+        </form>
+      </Modal>
 
       <Modal
         open={Boolean(imagenAmpliada)}

@@ -145,13 +145,10 @@ describe("Spec-003 Nivel 2 — Entrega Digital de Resultados (Informes PDF en So
       screen.getByText(/Informe-NIRS-Lote-Juarez\.pdf/i),
     ).toBeInTheDocument();
 
-    const linkDescarga = screen.getByRole("link", {
-      name: /Descargar Resultado Oficial \(PDF\)/i,
+    const btnVerResultado = screen.getByRole("button", {
+      name: /Ver \/ Descargar Resultado Oficial \(PDF\)/i,
     });
-    expect(linkDescarga).toHaveAttribute(
-      "href",
-      "/api/uploads/1795400000-informe-nirs-405.pdf",
-    );
+    expect(btnVerResultado).toBeInTheDocument();
   });
 
   it("permite al personal CIT en Solicitudes cambiar a la pestaña de Servicios y entregar un Resultado Oficial en PDF", async () => {
@@ -196,12 +193,17 @@ describe("Spec-003 Nivel 2 — Entrega Digital de Resultados (Informes PDF en So
     ).toBeInTheDocument();
 
     const btnEntregar = screen.getByRole("button", {
-      name: /Entregar Resultado \(PDF\)/i,
+      name: /Emitir resultado/i,
     });
     fireEvent.click(btnEntregar);
 
+    const selectDictamen = screen.getByLabelText(
+      /Tipo de resultado \/ Dictamen técnico/i,
+    );
+    fireEvent.change(selectDictamen, { target: { value: "NEGATIVO" } });
+
     const inputArchivo = screen.getByLabelText(
-      /Informe o certificado oficial \(PDF, PNG o JPG/i,
+      /Adjuntar informe o certificado oficial/i,
     );
     const pdfFile = new File(
       ["%PDF-1.4 informe serológico"],
@@ -211,7 +213,7 @@ describe("Spec-003 Nivel 2 — Entrega Digital de Resultados (Informes PDF en So
     fireEvent.change(inputArchivo, { target: { files: [pdfFile] } });
 
     const inputObservaciones = screen.getByLabelText(
-      /Conclusiones u observaciones técnicas para el productor/i,
+      /Conclusión, estatus sanitario y recomendaciones técnicas/i,
     );
     fireEvent.change(inputObservaciones, {
       target: {
@@ -221,7 +223,7 @@ describe("Spec-003 Nivel 2 — Entrega Digital de Resultados (Informes PDF en So
 
     fireEvent.click(
       screen.getByRole("button", {
-        name: /Confirmar y entregar resultado/i,
+        name: /Emitir y notificar resultado/i,
       }),
     );
 
@@ -230,6 +232,7 @@ describe("Spec-003 Nivel 2 — Entrega Digital de Resultados (Informes PDF en So
         406,
         {
           archivo: pdfFile,
+          dictamen: "NEGATIVO",
           observaciones:
             "100% de las muestras resultaron negativas a Brucella abortus.",
           finalizar: true,

@@ -153,8 +153,22 @@ describe("Spec-003 Nivel 1 — Capacitaciones, Mis Servicios, Ajustes/Propuestas
     const btnInscribir = screen.getByRole("button", { name: "Inscribirme" });
     fireEvent.click(btnInscribir);
 
+    // Se abre el modal con nombre y correo precargados; completamos DNI y Edad
+    const inputDni = await screen.findByLabelText(/DNI/i);
+    const inputEdad = screen.getByLabelText(/Edad/i);
+    fireEvent.change(inputDni, { target: { value: "38123456" } });
+    fireEvent.change(inputEdad, { target: { value: "34" } });
+
+    const btnEnviar = screen.getByRole("button", { name: /Enviar solicitud/i });
+    fireEvent.click(btnEnviar);
+
     await waitFor(() => {
-      expect(profileService.enrollInCapacitacion).toHaveBeenCalledWith(101);
+      expect(profileService.enrollInCapacitacion).toHaveBeenCalledWith(101, {
+        nombre_completo: "Gonzalo Benítez",
+        edad: 34,
+        correo: "productor@campo.com.ar",
+        dni: "38123456",
+      });
     });
 
     expect(

@@ -170,16 +170,18 @@ describe("components/Layout (Spec-002 & Spec-003 Nivel 1)", () => {
     fireEvent.click(screen.getByRole("link", { name: /Capacitaciones/i }));
     expect(screen.getByText("Vista Capacitaciones")).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("link", { name: /Mis Servicios/i }));
-    expect(screen.getByText("Vista Mis Servicios")).toBeInTheDocument();
+    // Mis Servicios y Proponer son exclusivos de usuarios/productores (no aparecen para personal CIT/Admin)
+    expect(
+      screen.queryByRole("link", { name: /Mis Servicios/i }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: /Proponer/i }),
+    ).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("link", { name: /Solicitudes/i }));
     expect(screen.getByText("Vista Solicitudes")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("link", { name: /Publicaciones/i }));
     expect(screen.getByText("Vista Publicaciones")).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole("link", { name: /Proponer/i }));
-    expect(screen.getByText("Vista Proponer")).toBeInTheDocument();
   });
 });

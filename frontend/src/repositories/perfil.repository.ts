@@ -15,6 +15,7 @@ import type {
   InscripcionCapacitacionDTO,
   PerfilDTO,
   PerfilResponseDTO,
+  SolicitarInscripcionInput,
 } from "../domain/perfil";
 import { mapearPropuesta } from "./propuestas.repository";
 import { mapearPublicacion } from "./publicaciones.repository";
@@ -28,6 +29,10 @@ export const mapearInscripcionCapacitacion = (
   user_id: dto.user_id,
   publicacion_id: dto.publicacion_id,
   estado: dto.estado,
+  nombre_completo: dto.nombre_completo ?? null,
+  edad: dto.edad ?? null,
+  correo: dto.correo ?? null,
+  dni: dto.dni ?? null,
   observaciones: dto.observaciones ?? null,
   createdAt: dto.createdAt,
   Publicacion: dto.Publicacion ? mapearPublicacion(dto.Publicacion) : undefined,
@@ -118,11 +123,12 @@ export const listarMisCapacitaciones = async (): Promise<
 
 export const inscribirEnCapacitacion = async (
   publicacionId: number,
+  input: SolicitarInscripcionInput,
 ): Promise<{ msg: string; data: InscripcionCapacitacion }> => {
   const { data } = await http.post<{
     msg: string;
     data: InscripcionCapacitacionDTO;
-  }>(`/capacitaciones/${publicacionId}/inscribirse`);
+  }>(`/capacitaciones/${publicacionId}/inscribirse`, input);
   return {
     msg: data.msg,
     data: mapearInscripcionCapacitacion(data.data),

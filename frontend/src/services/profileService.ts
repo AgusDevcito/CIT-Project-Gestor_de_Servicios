@@ -12,6 +12,7 @@ import type {
   EstadoInscripcionCapacitacion,
   InscripcionCapacitacion,
   PerfilDTO,
+  SolicitarInscripcionInput,
 } from "../domain/perfil";
 
 export const getProfileByUserId = async (userId: number): Promise<PerfilDTO> =>
@@ -41,8 +42,9 @@ export const getMisCapacitaciones = async (): Promise<
 
 export const enrollInCapacitacion = async (
   publicacionId: number,
+  payload: SolicitarInscripcionInput,
 ): Promise<{ msg: string; data: InscripcionCapacitacion }> =>
-  perfilRepository.inscribirEnCapacitacion(publicacionId);
+  perfilRepository.inscribirEnCapacitacion(publicacionId, payload);
 
 export const getInscriptosCapacitacion = async (
   publicacionId: number,

@@ -9,8 +9,17 @@ if (!fs.existsSync(uploadDir)) {
     fs.mkdirSync(uploadDir, { recursive: true });
 }
 
-const allowedMimeTypes = ["application/pdf", "image/png", "image/jpeg", "image/jpg"];
-const allowedExtensions = new Set([".pdf", ".png", ".jpg", ".jpeg"]);
+const allowedMimeTypes = new Set([
+    "application/pdf",
+    "application/x-pdf",
+    "image/png",
+    "image/x-png",
+    "image/jpeg",
+    "image/jpg",
+    "image/pjpeg",
+    "image/webp",
+]);
+const allowedExtensions = new Set([".pdf", ".png", ".jpg", ".jpeg", ".webp"]);
 
 const storage = multer.diskStorage({
     destination: (_req, _file, cb) => cb(null, uploadDir),
@@ -23,20 +32,21 @@ const storage = multer.diskStorage({
 export const uploadDocument = multer({
     storage,
     limits: {
-        fileSize: 5 * 1024 * 1024,
+        fileSize: 10 * 1024 * 1024,
     },
     fileFilter: (_req, file, cb) => {
         const ext = path.extname(file.originalname || "").toLowerCase();
+        const mime = (file.mimetype || "").toLowerCase();
         const mimeOk =
-            !file.mimetype ||
-            file.mimetype === "application/octet-stream" ||
-            allowedMimeTypes.includes(file.mimetype);
+            !mime ||
+            mime === "application/octet-stream" ||
+            allowedMimeTypes.has(mime);
 
         if (!allowedExtensions.has(ext) || !mimeOk) {
             cb(
                 new AppError(
                     ERROR_CODES.VALIDATION,
-                    "Formato de archivo no permitido. Solo se aceptan documentos PDF, PNG o JPG.",
+                    "Formato de archivo no permitido. Solo se aceptan documentos PDF o imágenes PNG, JPG o WEBP.",
                     400,
                 ),
             );

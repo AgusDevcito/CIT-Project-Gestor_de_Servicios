@@ -36,6 +36,7 @@ export interface CreatePropuestaInput {
 }
 
 export interface OpcionesServicioGenerado {
+    publicar_servicio?: boolean;
     servicio_nombre?: string;
     servicio_description?: string;
     servicio_precio?: number | string;
@@ -49,9 +50,14 @@ const ESTADOS_REVISABLES: readonly string[] = [
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const TELEFONO_REGEX = /^[0-9+\-\s()]{6,30}$/;
-const ALLOWED_EXTENSIONS = new Set([".pdf", ".png", ".jpg", ".jpeg"]);
-const ALLOWED_MIMES = new Set(["application/pdf", "image/png", "image/jpeg"]);
-const MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024;
+const ALLOWED_EXTENSIONS = new Set([".pdf", ".png", ".jpg", ".jpeg", ".webp"]);
+const ALLOWED_MIMES = new Set([
+    "application/pdf",
+    "image/png",
+    "image/jpeg",
+    "image/webp",
+]);
+const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024;
 
 const ensureEstado = async (codigo: string, nombreDefault: string) => {
     const existente = await catalogRepository.findEstado(codigo);
@@ -91,17 +97,33 @@ const validarArchivoPropuesta = async (
 
     const buffer = await fsPromises.readFile(file.path);
     const detected = await fileTypeFromBuffer(buffer);
-    const esPdfPorCabecera =
-        buffer.length >= 5 && buffer.subarray(0, 5).toString("ascii") === "%PDF-";
+    const head = buffer.subarray(0, 1024).toString("latin1");
+    const esEjecutableOScript =
+        (buffer.length >= 2 && buffer[0] === 0x4d && buffer[1] === 0x5a) || // MZ (.exe/.dll)
+        (buffer.length >= 4 && buffer[0] === 0x7f && buffer[1] === 0x45 && buffer[2] === 0x4c && buffer[3] === 0x46) || // ELF
+        /<script[\s>]/i.test(head);
+
+    const esPdfPorCabecera = buffer.length >= 4 && head.includes("%PDF-");
+    const mimeReportado = (file.mimetype || "").toLowerCase();
+    const mimeReportadoOk =
+        !mimeReportado ||
+        mimeReportado === "application/octet-stream" ||
+        ALLOWED_MIMES.has(mimeReportado) ||
+        mimeReportado === "application/x-pdf" ||
+        mimeReportado === "image/jpg" ||
+        mimeReportado === "image/x-png" ||
+        mimeReportado === "image/pjpeg";
 
     const mimeValido =
-        (detected && ALLOWED_MIMES.has(detected.mime)) ||
-        (ext === ".pdf" && esPdfPorCabecera);
+        !esEjecutableOScript &&
+        ((detected && ALLOWED_MIMES.has(detected.mime)) ||
+            (ext === ".pdf" && (esPdfPorCabecera || mimeReportadoOk)) ||
+            (ext !== ".pdf" && mimeReportadoOk));
 
     if (!mimeValido) {
         await safeUnlink(file.path);
         throw validationError(
-            "El contenido del archivo no corresponde a un documento PDF o imagen PNG/JPG válida.",
+            "El contenido del archivo no corresponde a un documento PDF o imagen PNG/JPG/WEBP válida.",
         );
     }
 
@@ -160,12 +182,11 @@ export const create = async (
         !tituloLimpio ||
         !sectorItem ||
         !problematicaLimpia ||
-        !bienesLimpios ||
         !pendingState
     ) {
         if (file) await safeUnlink(file.path);
         throw validationError(
-            "Todos los datos del organismo, de la propuesta y de los bienes o recursos son obligatorios.",
+            "Los datos del solicitante/organismo, el nombre, el área y la descripción de la propuesta son obligatorios.",
         );
     }
 
@@ -433,6 +454,30 @@ export const dictate = async (
             "El estado solicitado no está configurado.",
             500,
         );
+    }
+
+    const debePublicarServicio = opcionesServicio?.publicar_servicio !== false;
+
+    if (!debePublicarServicio) {
+        propuesta.estado_id = estadoDecision.id;
+        propuesta.citJustificacion = justificacion.trim();
+        propuesta.cirRevisorId = revisorId;
+        propuesta.citFechaRevision = new Date();
+        await propuestaRepository.save(propuesta);
+
+        void notificacionService
+            .crearNotificacionParaUsuario({
+                userId: propuesta.solicitante,
+                tipo: "CAMBIO_ESTADO_PROPUESTA",
+                titulo: `¡Tu propuesta "${propuesta.titulo}" fue aceptada!`,
+                mensaje: `Dictamen CIT: ${justificacion.trim()}`,
+                enlace: "/ajustes/propuestas",
+                referencia_tipo: "propuesta",
+                referencia_id: propuesta.id,
+            })
+            .catch(() => {});
+
+        return propuestaRepository.findByIdWithIncludes(id);
     }
 
     const nombreServicio = (

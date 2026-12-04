@@ -22,7 +22,7 @@ import type {
   Propuesta,
   TipoPerfil,
 } from "../domain/entidades";
-import { labelDeRol } from "../domain/roles";
+import { esPersonalCIT, labelDeRol } from "../domain/roles";
 import { formatearFecha, obtenerNombreVisible } from "../lib/formatters";
 import {
   getPreferenciasNotificacion,
@@ -35,6 +35,7 @@ import {
   getProfileByUserId,
   updateProfile,
 } from "../services/profileService";
+import { uploadImagen, validateImageFile } from "../services/mediaService";
 import {
   cancelarPropuesta,
   deletePropuesta,
@@ -106,16 +107,20 @@ const etiquetaEstadoPropuesta = (propuesta: Propuesta): string => {
 
 export default function Ajustes() {
   const { user, refresh, logout } = useAuth();
+  const isCIT = esPersonalCIT(user?.rol);
   const { seccion } = useParams<{ seccion?: string }>();
   const navigate = useNavigate();
 
   const seccionActiva: SeccionAjustes =
     seccion === "perfil" ||
     seccion === "notificaciones" ||
-    seccion === "mi-cuenta" ||
-    seccion === "propuestas"
+    seccion === "mi-cuenta"
       ? seccion
-      : "propuestas";
+      : seccion === "propuestas" && !isCIT
+        ? "propuestas"
+        : isCIT
+          ? "perfil"
+          : "propuestas";
 
   const [propuestas, setPropuestas] = useState<Propuesta[]>([]);
   const [loading, setLoading] = useState(true);
@@ -142,6 +147,7 @@ export default function Ajustes() {
     INITIAL_PASSWORD_FORM,
   );
   const [savingProfile, setSavingProfile] = useState(false);
+  const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const [savingPassword, setSavingPassword] = useState(false);
 
   // Estado de Ajustes -> Mi Cuenta (Eliminar cuenta)
@@ -195,6 +201,37 @@ export default function Ajustes() {
   useEffect(() => {
     void cargarDatos();
   }, [cargarDatos]);
+
+  // Auto-actualización silenciosa de propuestas cada 15s y al volver a la pestaña
+  // (solo refresca propuestas para no pisar ediciones en curso en Perfil o Notificaciones)
+  useEffect(() => {
+    if (!user || seccionActiva !== "propuestas") return;
+    const refrescarPropuestas = async () => {
+      try {
+        const propuestasData = await getPropuestas();
+        const lista = propuestasData ?? [];
+        setPropuestas(lista);
+        setPropuestaSeleccionada((actual) =>
+          actual ? (lista.find((p) => p.id === actual.id) ?? actual) : null,
+        );
+      } catch {
+        // Silencioso en segundo plano
+      }
+    };
+    const intervalId = window.setInterval(() => {
+      if (document.visibilityState === "visible") {
+        void refrescarPropuestas();
+      }
+    }, 15_000);
+    const onFocus = () => {
+      void refrescarPropuestas();
+    };
+    window.addEventListener("focus", onFocus);
+    return () => {
+      window.clearInterval(intervalId);
+      window.removeEventListener("focus", onFocus);
+    };
+  }, [user, seccionActiva]);
 
   const handleCancelarPropuesta = async (propuesta: Propuesta) => {
     if (
@@ -263,6 +300,32 @@ export default function Ajustes() {
   ) => {
     const { name, value } = e.target;
     setPerfilForm((prev) => ({ ...prev, [name]: value }));
+  };
+
+  const handleAvatarFileChange = async (
+    e: React.ChangeEvent<HTMLInputElement>,
+  ) => {
+    const file = e.target.files?.[0] ?? null;
+    if (!file) return;
+    const errMsg = validateImageFile(file);
+    if (errMsg) {
+      setError(errMsg);
+      e.target.value = "";
+      return;
+    }
+    setError("");
+    setFeedback("");
+    setUploadingAvatar(true);
+    try {
+      const url = await uploadImagen(file);
+      setPerfilForm((prev) => ({ ...prev, avatar_url: url }));
+      setFeedback("Foto cargada. Guardá los cambios para actualizar tu perfil.");
+    } catch (err) {
+      setError(getApiError(err, "No se pudo subir la foto de perfil."));
+    } finally {
+      setUploadingAvatar(false);
+      e.target.value = "";
+    }
   };
 
   const handleSaveProfile = async (e: React.FormEvent<HTMLFormElement>) => {
@@ -439,11 +502,17 @@ export default function Ajustes() {
     <div className="space-y-6">
       <PageHeader
         title="Ajustes y Gestión Personal"
-        subtitle="Administrá tus propuestas presentadas, tu perfil personal o de Entidad/Cooperativa, preferencias de notificaciones y seguridad de cuenta."
+        subtitle={
+          isCIT
+            ? "Administrá tu perfil personal, preferencias de notificaciones y seguridad de cuenta."
+            : "Administrá tus propuestas presentadas, tu perfil personal o de Entidad/Cooperativa, preferencias de notificaciones y seguridad de cuenta."
+        }
         actions={
-          <LinkButton to="/proponer">
-            + Nueva propuesta
-          </LinkButton>
+          !isCIT ? (
+            <LinkButton to="/proponer">
+              + Nueva propuesta
+            </LinkButton>
+          ) : undefined
         }
       />
 
@@ -463,7 +532,7 @@ export default function Ajustes() {
         {/* Menú lateral de Ajustes */}
         <aside className="space-y-2 lg:col-span-1" aria-label="Menú de Ajustes">
           <Card className="space-y-1.5 p-2.5">
-            {SECCIONES_AJUSTES.map((item) => {
+            {SECCIONES_AJUSTES.filter((item) => !(isCIT && item.id === "propuestas")).map((item) => {
               const activa = seccionActiva === item.id;
               return (
                 <button
@@ -840,22 +909,52 @@ export default function Ajustes() {
                       />
                     </div>
 
-                    <div className="sm:col-span-2">
+                    <div className="sm:col-span-2 space-y-2 rounded-lg border border-gh-border bg-gh-canvas p-3">
                       <label
-                        htmlFor="ajustes-avatar"
-                        className="mb-1.5 block text-xs font-medium text-gh-text"
+                        htmlFor="ajustes-avatar-file"
+                        className="block text-xs font-medium text-gh-text"
                       >
-                        URL del avatar (opcional)
+                        Subir foto de perfil desde tu PC (PNG, JPG o WEBP — máx. 5 MB)
                       </label>
-                      <input
-                        id="ajustes-avatar"
-                        name="avatar_url"
-                        type="url"
-                        placeholder="https://ejemplo.com/mi-avatar.png"
-                        value={perfilForm.avatar_url}
-                        onChange={handlePerfilChange}
-                        className="input-base"
-                      />
+                      <div className="flex flex-wrap items-center gap-3">
+                        {perfilForm.avatar_url && (
+                          <img
+                            src={perfilForm.avatar_url}
+                            alt="Vista previa de tu foto de perfil"
+                            className="h-12 w-12 rounded-full border border-gh-border object-cover"
+                          />
+                        )}
+                        <input
+                          id="ajustes-avatar-file"
+                          type="file"
+                          accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp"
+                          disabled={uploadingAvatar}
+                          onChange={(e) => void handleAvatarFileChange(e)}
+                          className="block flex-1 text-xs text-gh-muted file:mr-4 file:rounded-md file:border-0 file:bg-gh-elevated file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-gh-text hover:file:bg-gh-border"
+                        />
+                        {uploadingAvatar && (
+                          <span className="text-xs text-cit-accent-emphasis">
+                            Subiendo foto…
+                          </span>
+                        )}
+                      </div>
+                      <div className="pt-1">
+                        <label
+                          htmlFor="ajustes-avatar"
+                          className="mb-1 block text-[11px] text-gh-muted"
+                        >
+                          O pegá una URL del avatar (opcional)
+                        </label>
+                        <input
+                          id="ajustes-avatar"
+                          name="avatar_url"
+                          type="url"
+                          placeholder="https://ejemplo.com/mi-avatar.png"
+                          value={perfilForm.avatar_url}
+                          onChange={handlePerfilChange}
+                          className="input-base text-xs"
+                        />
+                      </div>
                     </div>
 
                     <div>
@@ -1008,7 +1107,7 @@ export default function Ajustes() {
                       Preferencias de Notificaciones
                     </h2>
                     <p className="text-xs text-gh-muted">
-                      Elegí qué avisos querés recibir en la campanilla de CITio y por WhatsApp.
+                      Elegí qué avisos querés recibir en la campanilla de CITio.
                     </p>
                   </div>
                   <Link
@@ -1050,15 +1149,23 @@ export default function Ajustes() {
                     <label className="flex cursor-pointer items-center justify-between gap-4 p-3.5">
                       <div>
                         <p className="text-sm font-semibold text-gh-text">
-                          Estado y dictamen de mis propuestas
+                          {isCIT
+                            ? "Nuevas propuestas recibidas de productores"
+                            : "Estado y dictamen de mis propuestas"}
                         </p>
                         <p className="text-xs text-gh-muted">
-                          Avisos cuando el CIT toma una propuesta en revisión o emite su dictamen técnico.
+                          {isCIT
+                            ? "Avisos cuando productores u organizaciones presentan nuevas propuestas para evaluación."
+                            : "Avisos cuando el CIT toma una propuesta en revisión o emite su dictamen técnico."}
                         </p>
                       </div>
                       <input
                         type="checkbox"
-                        aria-label="Estado y dictamen de mis propuestas"
+                        aria-label={
+                          isCIT
+                            ? "Nuevas propuestas recibidas de productores"
+                            : "Estado y dictamen de mis propuestas"
+                        }
                         checked={preferenciasNotif.cambios_propuestas}
                         onChange={(e) =>
                           setPreferenciasNotif((prev) => ({
@@ -1096,15 +1203,23 @@ export default function Ajustes() {
                     <label className="flex cursor-pointer items-center justify-between gap-4 p-3.5">
                       <div>
                         <p className="text-sm font-semibold text-gh-text">
-                          Actividad en mis solicitudes, resultados PDF y capacitaciones
+                          {isCIT
+                            ? "Nuevas solicitudes de servicios e inscripciones"
+                            : "Actividad en mis solicitudes, resultados y capacitaciones"}
                         </p>
                         <p className="text-xs text-gh-muted">
-                          Cambios de estado en servicios contratados, entrega digital de informes y cursadas.
+                          {isCIT
+                            ? "Avisos cuando ingresan solicitudes de análisis STAN o solicitudes de inscripción a capacitaciones."
+                            : "Cambios de estado en servicios contratados, emisión de resultados y cursadas."}
                         </p>
                       </div>
                       <input
                         type="checkbox"
-                        aria-label="Actividad en mis solicitudes, resultados PDF y capacitaciones"
+                        aria-label={
+                          isCIT
+                            ? "Nuevas solicitudes de servicios e inscripciones"
+                            : "Actividad en mis solicitudes, resultados y capacitaciones"
+                        }
                         checked={preferenciasNotif.actividad_usuario}
                         onChange={(e) =>
                           setPreferenciasNotif((prev) => ({
@@ -1140,38 +1255,7 @@ export default function Ajustes() {
                     </label>
                   </div>
 
-                  {/* Canal WhatsApp integrado al Outbox */}
-                  <div className="rounded-xl border border-cit-accent/50 bg-cit-forest/30 p-4">
-                    <label className="flex cursor-pointer items-center justify-between gap-4">
-                      <div className="space-y-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <p className="text-sm font-semibold text-gh-text">
-                            Recibir alertas automáticas vía WhatsApp
-                          </p>
-                          <Badge variant="success">Canal Rural Directo</Badge>
-                        </div>
-                        <p className="text-xs text-gh-muted">
-                          {perfilForm.telefono_whatsapp
-                            ? `Número vinculado: ${perfilForm.telefono_whatsapp}`
-                            : "Aún no vinculaste un número de WhatsApp en Ajustes → Perfil."}
-                        </p>
-                      </div>
-                      <input
-                        type="checkbox"
-                        aria-label="Recibir alertas automáticas vía WhatsApp"
-                        checked={preferenciasNotif.canal_whatsapp}
-                        onChange={(e) =>
-                          setPreferenciasNotif((prev) => ({
-                            ...prev,
-                            canal_whatsapp: e.target.checked,
-                          }))
-                        }
-                        className="h-4 w-4 rounded border-gh-border bg-gh-surface text-cit-accent"
-                      />
-                    </label>
-                  </div>
-
-                  <div className="flex justify-end">
+                    <div className="flex justify-end">
                     <Button type="submit" loading={savingPreferencias}>
                       Guardar preferencias de notificaciones
                     </Button>

@@ -97,6 +97,7 @@ export interface CrearPropuestaInput {
 }
 
 export interface OpcionesServicioPropuestaInput {
+  publicar_servicio?: boolean;
   servicio_nombre?: string;
   servicio_description?: string;
   servicio_precio?: number;

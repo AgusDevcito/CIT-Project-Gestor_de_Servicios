@@ -40,6 +40,8 @@ export const subirResultadoSolicitud = asyncHandler(
         const data = await solicitudService.adjuntarResultado(
             Number(req.params.id),
             {
+                dictamen:
+                    req.body?.resultado_dictamen ?? req.body?.dictamen,
                 observaciones:
                     req.body?.resultado_observaciones ??
                     req.body?.observaciones_cit ??
@@ -51,7 +53,7 @@ export const subirResultadoSolicitud = asyncHandler(
             req.file ?? null,
         );
         res.status(200).json({
-            msg: "Resultado técnico adjuntado y entregado digitalmente al solicitante.",
+            msg: "Resultado técnico emitido y notificado digitalmente al solicitante.",
             data,
         });
     },

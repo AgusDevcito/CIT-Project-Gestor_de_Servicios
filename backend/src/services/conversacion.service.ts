@@ -25,9 +25,14 @@ import * as chatRealtime from "./chatRealtime.service.js";
 import * as notificacionService from "./notificacion.service.js";
 import * as storageService from "./storage.service.js";
 
-const ALLOWED_EXTENSIONS = new Set([".pdf", ".png", ".jpg", ".jpeg"]);
-const ALLOWED_MIMES = new Set(["application/pdf", "image/png", "image/jpeg"]);
-const MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024;
+const ALLOWED_EXTENSIONS = new Set([".pdf", ".png", ".jpg", ".jpeg", ".webp"]);
+const ALLOWED_MIMES = new Set([
+    "application/pdf",
+    "image/png",
+    "image/jpeg",
+    "image/webp",
+]);
+const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024;
 
 const esPersonalCIT = (role?: string): boolean =>
     role === ROL.CIT || role === ROL.ADMIN;
@@ -63,22 +68,45 @@ const validarYGuardarAdjunto = async (
 
     const buffer = await fsPromises.readFile(file.path);
     const detected = await fileTypeFromBuffer(buffer);
-    const esPdfPorCabecera =
-        buffer.length >= 5 && buffer.subarray(0, 5).toString("ascii") === "%PDF-";
+    const head = buffer.subarray(0, 1024).toString("latin1");
+    const esEjecutableOScript =
+        (buffer.length >= 2 && buffer[0] === 0x4d && buffer[1] === 0x5a) ||
+        (buffer.length >= 4 && buffer[0] === 0x7f && buffer[1] === 0x45 && buffer[2] === 0x4c && buffer[3] === 0x46) ||
+        /<script[\s>]/i.test(head);
+
+    const esPdfPorCabecera = buffer.length >= 4 && head.includes("%PDF-");
+    const mimeReportado = (file.mimetype || "").toLowerCase();
+    const mimeReportadoOk =
+        !mimeReportado ||
+        mimeReportado === "application/octet-stream" ||
+        ALLOWED_MIMES.has(mimeReportado) ||
+        mimeReportado === "application/x-pdf" ||
+        mimeReportado === "image/jpg" ||
+        mimeReportado === "image/x-png" ||
+        mimeReportado === "image/pjpeg";
 
     const mimeValido =
-        (detected && ALLOWED_MIMES.has(detected.mime)) ||
-        (ext === ".pdf" && esPdfPorCabecera);
+        !esEjecutableOScript &&
+        ((detected && ALLOWED_MIMES.has(detected.mime)) ||
+            (ext === ".pdf" && (esPdfPorCabecera || mimeReportadoOk)) ||
+            (ext !== ".pdf" && mimeReportadoOk));
 
     if (!mimeValido) {
         await safeUnlink(file.path);
         throw validationError(
-            "El contenido del archivo no corresponde a un PDF o imagen PNG/JPG válida.",
+            "El contenido del archivo no corresponde a un PDF o imagen PNG/JPG/WEBP válida.",
         );
     }
 
     const resolvedMime =
-        detected?.mime || (ext === ".pdf" ? "application/pdf" : "image/jpeg");
+        detected?.mime ||
+        (ext === ".pdf"
+            ? "application/pdf"
+            : ext === ".png"
+              ? "image/png"
+              : ext === ".webp"
+                ? "image/webp"
+                : "image/jpeg");
     const safeStoredFilename = path.basename(file.filename);
 
     await storageService.storeUploadedFile(file.path, safeStoredFilename, resolvedMime);

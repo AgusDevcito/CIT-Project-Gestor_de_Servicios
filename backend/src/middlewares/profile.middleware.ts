@@ -18,7 +18,7 @@ export const validateProfileUpdate = [
     .optional({ values: "falsy" })
     .isString()
     .trim()
-    .isURL()
+    .isURL({ require_tld: false })
     .withMessage("avatar_url must be a valid URL"),
   body("bio")
     .optional({ values: "null" })

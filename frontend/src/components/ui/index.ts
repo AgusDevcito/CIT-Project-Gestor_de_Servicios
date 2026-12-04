@@ -10,4 +10,5 @@ export * from "./Skeleton";
 export * from "./StatusTimeline";
 export * from "./Toast";
 export * from "./ConfirmModal";
+export * from "./DocumentPreviewModal";
 export * from "./LinkButton";

@@ -142,14 +142,9 @@ describe("pages/Solicitudes (Spec-002 Fase D)", () => {
         "Muestras de campo, logística de transporte y personal técnico de apoyo.",
       ),
     ).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Visualizar" })).toHaveAttribute(
-      "href",
-      "https://ejemplo.org/convenio-propuesta.pdf",
-    );
-    expect(screen.getByRole("link", { name: "Descargar" })).toHaveAttribute(
-      "href",
-      "https://ejemplo.org/convenio-propuesta.pdf",
-    );
+    expect(
+      screen.getByRole("button", { name: /Visualizar \/ Descargar/i }),
+    ).toBeInTheDocument();
   });
 
   it("permite al personal CIT tomar una propuesta para revisión (estado En revisión)", async () => {
@@ -217,7 +212,7 @@ describe("pages/Solicitudes (Spec-002 Fase D)", () => {
     fireEvent.click(btnRevisar);
 
     fireEvent.click(
-      screen.getByRole("radio", { name: /Aceptar e incorporar a Servicios/i }),
+      screen.getByRole("radio", { name: /Aceptar propuesta/i }),
     );
 
     fireEvent.change(screen.getByLabelText(/Arancel en ARS/i), {
@@ -239,6 +234,7 @@ describe("pages/Solicitudes (Spec-002 Fase D)", () => {
         "ACEPTADA",
         "La propuesta cumple los requisitos técnicos y de equipamiento para incorporarse al catálogo.",
         {
+          publicar_servicio: true,
           servicio_nombre: "Diagnóstico Regional de Garrapata Bovina",
           servicio_description:
             "Programa conjunto para monitoreo de cepas resistentes a acaricidas en establecimientos ganaderos.",

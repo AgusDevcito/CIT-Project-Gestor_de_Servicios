@@ -11,7 +11,6 @@ import { useAuth } from "../context/useAuth";
 import type { Servicio, Solicitud } from "../domain/entidades";
 import { getApiError } from "../domain/errors";
 import { esPersonalCIT } from "../domain/roles";
-import { env } from "../lib/env";
 import {
   formatearFecha,
   formatearPrecio,
@@ -482,23 +481,11 @@ export default function ServicioDetalle() {
                       }
                     : undefined
                 }
-                className="flex w-full items-center justify-center gap-2 rounded-md border border-gh-border bg-gh-elevated px-4 py-2 text-xs font-semibold text-gh-text transition-colors hover:border-cit-accent-emphasis hover:text-white"
+                className="flex w-full items-center justify-center gap-2 rounded-md border border-cit-accent/50 bg-cit-accent/10 px-4 py-2 text-xs font-semibold text-cit-accent-emphasis transition-colors hover:bg-cit-accent hover:text-white"
               >
                 <span aria-hidden="true">📩</span>
                 <span>Consultar en la app (chat CITio)</span>
               </Link>
-
-              <a
-                href={`https://wa.me/${env.citWhatsappNumber}?text=${encodeURIComponent(
-                  `Hola CIT Formosa, quiero consultar sobre el servicio "${servicio.servicio_nombre}" publicado en CITio.`,
-                )}`}
-                target="_blank"
-                rel="noreferrer"
-                className="flex w-full items-center justify-center gap-2 rounded-md border border-cit-accent/50 bg-cit-accent/10 px-4 py-2 text-xs font-semibold text-cit-accent-emphasis transition-colors hover:bg-cit-accent hover:text-white"
-              >
-                <span aria-hidden="true">💬</span>
-                <span>Consultar por WhatsApp con el CIT</span>
-              </a>
             </div>
           </Card>
         </div>

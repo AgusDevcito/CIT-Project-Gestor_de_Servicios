@@ -5,6 +5,7 @@ import { Alert } from "../components/ui/Alert";
 import { Badge, badgeVariantPorEstado } from "../components/ui/Badge";
 import { Button } from "../components/ui/Button";
 import { Card } from "../components/ui/Card";
+import { DocumentPreviewModal } from "../components/ui/DocumentPreviewModal";
 import { EmptyState } from "../components/ui/EmptyState";
 import { Modal } from "../components/ui/Modal";
 import { PageHeader } from "../components/ui/PageHeader";
@@ -16,9 +17,18 @@ import {
   buildSolicitudTimelineSteps,
 } from "../components/ui/StatusTimeline";
 import { useAuth } from "../context/useAuth";
-import type { Propuesta, Sector, Solicitud } from "../domain/entidades";
+import type {
+  DictamenResultadoSolicitud,
+  Propuesta,
+  Sector,
+  Solicitud,
+} from "../domain/entidades";
 import { getApiError } from "../domain/errors";
 import { esPersonalCIT } from "../domain/roles";
+import {
+  DICTAMENES_RESULTADO,
+  obtenerMetaDictamen,
+} from "../domain/solicitudes";
 import {
   formatearFecha,
   formatearPrecio,
@@ -43,8 +53,8 @@ type OrdenListado = "recientes" | "antiguas" | "titulo";
 type DecisionRevision = "ACEPTADA" | "RECHAZADO";
 
 const MINIMO_JUSTIFICACION = 15;
-const MAX_RESULTADO_BYTES = 5 * 1024 * 1024;
-const EXTENSIONES_RESULTADO = [".pdf", ".png", ".jpg", ".jpeg"];
+const MAX_RESULTADO_BYTES = 10 * 1024 * 1024;
+const EXTENSIONES_RESULTADO = [".pdf", ".png", ".jpg", ".jpeg", ".webp"];
 
 const obtenerNombreOrganismo = (propuesta: Propuesta): string => {
   if (propuesta.nombre_organismo?.trim()) {
@@ -105,6 +115,7 @@ export default function Solicitudes() {
   // Estado del formulario de revisión y publicación de servicio
   const [tomandoRevision, setTomandoRevision] = useState(false);
   const [decision, setDecision] = useState<DecisionRevision | "">("");
+  const [publicarServicio, setPublicarServicio] = useState(true);
   const [justificacion, setJustificacion] = useState("");
   const [servicioNombre, setServicioNombre] = useState("");
   const [servicioDescripcion, setServicioDescripcion] = useState("");
@@ -121,39 +132,76 @@ export default function Solicitudes() {
   );
   const [solicitudResultadoModal, setSolicitudResultadoModal] =
     useState<Solicitud | null>(null);
+  const [dictamenResultado, setDictamenResultado] =
+    useState<DictamenResultadoSolicitud>("INFORME_EMITIDO");
   const [archivoResultado, setArchivoResultado] = useState<File | null>(null);
   const [observacionesResultado, setObservacionesResultado] = useState("");
+  const [finalizarAlEmitir, setFinalizarAlEmitir] = useState(true);
   const [subiendoResultado, setSubiendoResultado] = useState(false);
+  const [docPreview, setDocPreview] = useState<{
+    endpoint: string;
+    fileName: string;
+    title: string;
+  } | null>(null);
 
-  const loadData = useCallback(async () => {
-    if (!isCIT) {
-      setLoading(false);
-      return;
-    }
+  const [refreshing, setRefreshing] = useState(false);
 
-    setLoading(true);
-    setError("");
-    try {
-      const [propuestasData, sectoresData, solicitudesData] = await Promise.all([
-        getPropuestas(),
-        getSectores(),
-        getSolicitudes().catch(() => [] as Solicitud[]),
-      ]);
-      setPropuestas(propuestasData);
-      setSectores(sectoresData);
-      setSolicitudesServicio(solicitudesData);
-    } catch (err) {
-      setError(
-        getApiError(err, "No se pudieron cargar las propuestas recibidas."),
-      );
-    } finally {
-      setLoading(false);
-    }
-  }, [isCIT]);
+  const loadData = useCallback(
+    async (silent = false) => {
+      if (!isCIT) {
+        setLoading(false);
+        return;
+      }
+
+      if (!silent) {
+        setLoading(true);
+        setError("");
+      } else {
+        setRefreshing(true);
+      }
+      try {
+        const [propuestasData, sectoresData, solicitudesData] =
+          await Promise.all([
+            getPropuestas(),
+            getSectores(),
+            getSolicitudes().catch(() => [] as Solicitud[]),
+          ]);
+        setPropuestas(propuestasData);
+        setSectores(sectoresData);
+        setSolicitudesServicio(solicitudesData);
+      } catch (err) {
+        if (!silent) {
+          setError(
+            getApiError(err, "No se pudieron cargar las propuestas recibidas."),
+          );
+        }
+      } finally {
+        if (!silent) setLoading(false);
+        setRefreshing(false);
+      }
+    },
+    [isCIT],
+  );
 
   useEffect(() => {
-    void loadData();
+    void loadData(false);
   }, [loadData]);
+
+  // Auto-actualización silenciosa cada 15s y al volver a la pestaña (sin apretar F5)
+  useEffect(() => {
+    if (!isCIT) return;
+    const interval = window.setInterval(() => {
+      if (document.visibilityState === "visible") {
+        void loadData(true);
+      }
+    }, 15000);
+    const onFocus = () => void loadData(true);
+    window.addEventListener("focus", onFocus);
+    return () => {
+      window.clearInterval(interval);
+      window.removeEventListener("focus", onFocus);
+    };
+  }, [isCIT, loadData]);
 
   const propuestaSeleccionada = useMemo(
     () => propuestas.find((p) => p.id === seleccionadaId) ?? null,
@@ -250,7 +298,7 @@ export default function Solicitudes() {
       return;
     }
 
-    if (decision === "ACEPTADA") {
+    if (decision === "ACEPTADA" && publicarServicio) {
       if (!servicioNombre.trim() || !servicioDescripcion.trim()) {
         setError(
           "Completá el nombre y la descripción del servicio antes de publicarlo en el catálogo.",
@@ -271,11 +319,16 @@ export default function Solicitudes() {
         decision,
         justificacionLimpia,
         decision === "ACEPTADA"
-          ? {
-              servicio_nombre: servicioNombre.trim(),
-              servicio_description: servicioDescripcion.trim(),
-              servicio_precio: Number(servicioPrecio),
-            }
+          ? publicarServicio
+            ? {
+                publicar_servicio: true,
+                servicio_nombre: servicioNombre.trim(),
+                servicio_description: servicioDescripcion.trim(),
+                servicio_precio: Number(servicioPrecio),
+              }
+            : {
+                publicar_servicio: false,
+              }
           : undefined,
       );
 
@@ -292,8 +345,10 @@ export default function Solicitudes() {
       setDecision("");
       setFeedback(
         decision === "ACEPTADA"
-          ? `Propuesta aceptada e incorporada exitosamente al catálogo de Servicios.`
-          : `Propuesta rechazada con dictamen registrado.`,
+          ? publicarServicio
+            ? "Propuesta aceptada e incorporada exitosamente al catálogo de Servicios."
+            : "Propuesta aceptada con dictamen técnico registrado."
+          : "Propuesta rechazada con dictamen registrado.",
       );
     } catch (err) {
       setError(getApiError(err, "No se pudo registrar la decisión de revisión."));
@@ -362,6 +417,10 @@ export default function Solicitudes() {
   const abrirModalResultado = (solicitud: Solicitud) => {
     setError("");
     setFeedback("");
+    const dictamenInicial: DictamenResultadoSolicitud =
+      solicitud.resultado_dictamen || "INFORME_EMITIDO";
+    setDictamenResultado(dictamenInicial);
+    setFinalizarAlEmitir(dictamenInicial !== "MUESTRA_NO_APTA");
     setArchivoResultado(null);
     setObservacionesResultado(
       solicitud.resultado_observaciones || solicitud.observaciones_cit || "",
@@ -404,9 +463,14 @@ export default function Solicitudes() {
     e.preventDefault();
     if (!solicitudResultadoModal) return;
 
-    if (!archivoResultado) {
+    const obsLimpias = observacionesResultado.trim();
+    const tieneArchivo = Boolean(
+      archivoResultado || solicitudResultadoModal.resultado_archivo_url,
+    );
+
+    if (!tieneArchivo && obsLimpias.length < 5) {
       setError(
-        "Seleccioná un archivo PDF o imagen con el informe de resultados.",
+        "Ingresá una conclusión u observación técnica (mínimo 5 caracteres) o adjuntá un archivo PDF/imagen.",
       );
       return;
     }
@@ -417,8 +481,9 @@ export default function Solicitudes() {
     try {
       const res = await subirResultadoSolicitud(solicitudResultadoModal.id, {
         archivo: archivoResultado,
-        observaciones: observacionesResultado.trim(),
-        finalizar: true,
+        dictamen: dictamenResultado,
+        observaciones: obsLimpias,
+        finalizar: finalizarAlEmitir,
       });
 
       setSolicitudesServicio((prev) =>
@@ -431,11 +496,11 @@ export default function Solicitudes() {
       setObservacionesResultado("");
       setFeedback(
         res.msg ||
-          "Resultado técnico adjuntado y entregado digitalmente al productor.",
+          "Resultado técnico emitido y notificado digitalmente al productor.",
       );
     } catch (err) {
       setError(
-        getApiError(err, "No se pudo adjuntar el resultado a la solicitud."),
+        getApiError(err, "No se pudo emitir el resultado de la solicitud."),
       );
     } finally {
       setSubiendoResultado(false);
@@ -483,7 +548,18 @@ export default function Solicitudes() {
       <PageHeader
         title="Solicitudes y Revisión de Propuestas"
         subtitle="Bandeja interna de administración y personal CIT para evaluar, aceptar o rechazar propuestas presentadas por organismos."
-        count={!loading ? propuestas.length : undefined}
+        count={!loading ? propuestas.length + solicitudesServicio.length : undefined}
+        actions={
+          <Button
+            type="button"
+            size="sm"
+            variant="secondary"
+            loading={refreshing}
+            onClick={() => void loadData(true)}
+          >
+            ↻ Actualizar
+          </Button>
+        }
       />
 
       {error && (
@@ -593,176 +669,138 @@ export default function Solicitudes() {
           description="Las propuestas presentadas por organismos aparecerán listadas aquí para su revisión técnica."
         />
       ) : (
-        <div className="grid gap-6 lg:grid-cols-12">
-          {/* Columna izquierda: Tabla / Listado de propuestas */}
-          <div
-            className={
-              propuestaSeleccionada ? "lg:col-span-7" : "lg:col-span-12"
-            }
-          >
-            <Card noPadding>
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[640px] text-left text-sm">
-                  <thead>
-                    <tr className="border-b border-gh-border bg-gh-canvas/60 text-xs font-semibold uppercase tracking-wide text-gh-muted">
-                      <th className="px-4 py-3">Organismo</th>
-                      <th className="px-4 py-3">Propuesta</th>
-                      <th className="px-4 py-3">Área</th>
-                      <th className="px-4 py-3">Fecha</th>
-                      <th className="px-4 py-3">Estado</th>
-                      <th className="px-4 py-3 text-right">Acción</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-gh-border">
-                    {propuestasFiltradas.map((propuesta) => {
-                      const activa = propuesta.id === seleccionadaId;
-                      const codigoNorm = normalizarCodigoEstado(
-                        propuesta.Estado?.codigo,
-                      );
+        <div className="grid gap-4">
+          {propuestasFiltradas.map((propuesta) => {
+            const codigoNorm = normalizarCodigoEstado(propuesta.Estado?.codigo);
 
-                      return (
-                        <tr
-                          key={propuesta.id}
-                          className={`transition-colors ${
-                            activa
-                              ? "bg-cit-forest-raised/50"
-                              : "hover:bg-gh-elevated/50"
-                          }`}
-                        >
-                          <td className="px-4 py-3.5 font-medium text-white">
-                            {obtenerNombreOrganismo(propuesta)}
-                          </td>
-                          <td className="px-4 py-3.5 text-gh-text">
-                            {propuesta.titulo}
-                          </td>
-                          <td className="px-4 py-3.5">
-                            <Badge variant="info">
-                              {propuesta.Sector?.nombre || "Sin área"}
-                            </Badge>
-                          </td>
-                          <td className="px-4 py-3.5 text-xs text-gh-muted">
-                            {formatearFecha(propuesta.createdAt)}
-                          </td>
-                          <td className="px-4 py-3.5">
-                            <Badge variant={badgeVariantPorEstado(codigoNorm)}>
-                              {etiquetaEstadoRevision(propuesta)}
-                            </Badge>
-                          </td>
-                          <td className="px-4 py-3.5 text-right">
-                            <div className="flex items-center justify-end gap-1.5">
-                              <Button
-                                size="sm"
-                                variant={activa ? "primary" : "secondary"}
-                                onClick={() => abrirDetalle(propuesta)}
-                              >
-                                Revisar detalle
-                              </Button>
-                              <Button
-                                size="sm"
-                                variant="danger"
-                                loading={deletingId === propuesta.id}
-                                onClick={() => void handleDeletePropuesta(propuesta)}
-                                aria-label={`Eliminar propuesta ${propuesta.titulo}`}
-                              >
-                                Eliminar
-                              </Button>
-                            </div>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            </Card>
-          </div>
-
-          {/* Columna derecha: Vista de Detalle y Flujo de Revisión */}
-          {propuestaSeleccionada && (
-            <div className="lg:col-span-5">
-              <Card
-                header={
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <span className="text-sm font-semibold text-white">
-                        Detalle de Propuesta #{propuestaSeleccionada.id}
-                      </span>
-                      <Badge
-                        variant={badgeVariantPorEstado(
-                          normalizarCodigoEstado(
-                            propuestaSeleccionada.Estado?.codigo,
-                          ),
-                        )}
-                      >
-                        {etiquetaEstadoRevision(propuestaSeleccionada)}
+            return (
+              <Card key={propuesta.id} className="space-y-4">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="min-w-0 flex-1 space-y-1.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Badge variant="info">
+                        {propuesta.Sector?.nombre || "Sin área"}
                       </Badge>
+                      <Badge variant={badgeVariantPorEstado(codigoNorm)}>
+                        {etiquetaEstadoRevision(propuesta)}
+                      </Badge>
+                      <span className="text-xs font-medium text-gh-text">
+                        {obtenerNombreOrganismo(propuesta)}
+                      </span>
+                      <span className="text-xs text-gh-muted">
+                        · Propuesta #{propuesta.id} ·{" "}
+                        {formatearFecha(propuesta.createdAt)}
+                      </span>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => setSeleccionadaId(null)}
-                      aria-label="Cerrar detalle de propuesta"
-                      className="rounded p-1 text-xs text-gh-muted hover:bg-gh-elevated hover:text-white"
-                    >
-                      ✕
-                    </button>
-                  </div>
-                }
-              >
-                <div className="space-y-5 text-sm">
-                  {/* Datos de la Propuesta y del Organismo */}
-                  <div>
-                    <h2 className="text-lg font-bold text-white">
-                      {propuestaSeleccionada.titulo}
-                    </h2>
-                    <p className="mt-0.5 text-xs text-gh-muted">
-                      Presentada el{" "}
-                      {formatearFecha(propuestaSeleccionada.createdAt, "long")}
+
+                    <h3 className="text-lg font-bold text-gh-text">
+                      {propuesta.titulo}
+                    </h3>
+
+                    <p className="line-clamp-2 text-sm text-gh-muted">
+                      {propuesta.problematica}
                     </p>
                   </div>
 
-                  <StatusTimeline
-                    ariaLabel={`Línea de seguimiento de ${propuestaSeleccionada.titulo}`}
-                    steps={buildPropuestaTimelineSteps(propuestaSeleccionada)}
-                  />
-
-                  <div className="grid gap-3 rounded-lg border border-gh-border bg-gh-canvas p-3.5 sm:grid-cols-2">
-                    <div>
-                      <p className="text-xs text-gh-muted">
-                        Información del Organismo
-                      </p>
-                      <p className="mt-0.5 font-semibold text-white">
-                        {obtenerNombreOrganismo(propuestaSeleccionada)}
-                      </p>
-                    </div>
-
-                    <div>
-                      <p className="text-xs text-gh-muted">
-                        Área orientada
-                      </p>
-                      <p className="mt-0.5 font-semibold text-status-info">
-                        {propuestaSeleccionada.Sector?.nombre || "General"}
-                      </p>
-                    </div>
-
-                    <div>
-                      <p className="text-xs text-gh-muted">
-                        Correo electrónico
-                      </p>
-                      <p className="mt-0.5 break-all text-gh-text">
-                        {obtenerEmailOrganismo(propuestaSeleccionada)}
-                      </p>
-                    </div>
-
-                    <div>
-                      <p className="text-xs text-gh-muted">
-                        Teléfono / WhatsApp
-                      </p>
-                      <p className="mt-0.5 text-gh-text">
-                        {propuestaSeleccionada.telefono_contacto ||
-                          "No especificado"}
-                      </p>
-                    </div>
+                  <div className="flex shrink-0 flex-wrap items-center gap-2">
+                    <Button
+                      size="sm"
+                      variant="primary"
+                      onClick={() => abrirDetalle(propuesta)}
+                    >
+                      Revisar detalle
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="danger"
+                      loading={deletingId === propuesta.id}
+                      onClick={() => void handleDeletePropuesta(propuesta)}
+                      aria-label={`Eliminar propuesta ${propuesta.titulo}`}
+                    >
+                      Eliminar
+                    </Button>
                   </div>
+                </div>
+
+                <StatusTimeline
+                  ariaLabel={`Línea de seguimiento de ${propuesta.titulo}`}
+                  steps={buildPropuestaTimelineSteps(propuesta)}
+                />
+              </Card>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Modal amplio de Detalle y Revisión de Propuesta */}
+      <Modal
+        open={Boolean(propuestaSeleccionada)}
+        onClose={() => setSeleccionadaId(null)}
+        maxWidthClass="max-w-3xl"
+        title={
+          propuestaSeleccionada
+            ? `Detalle de Propuesta #${propuestaSeleccionada.id} — ${etiquetaEstadoRevision(propuestaSeleccionada)}`
+            : "Detalle de Propuesta"
+        }
+      >
+        {propuestaSeleccionada && (
+          <div className="space-y-5 text-sm">
+            {/* Datos de la Propuesta y del Organismo */}
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div>
+                <h2 className="text-lg font-bold text-white">
+                  {propuestaSeleccionada.titulo}
+                </h2>
+                <p className="mt-0.5 text-xs text-gh-muted">
+                  Presentada el{" "}
+                  {formatearFecha(propuestaSeleccionada.createdAt, "long")}
+                </p>
+              </div>
+              <Badge
+                variant={badgeVariantPorEstado(
+                  normalizarCodigoEstado(propuestaSeleccionada.Estado?.codigo),
+                )}
+              >
+                {etiquetaEstadoRevision(propuestaSeleccionada)}
+              </Badge>
+            </div>
+
+            <StatusTimeline
+              ariaLabel={`Seguimiento detallado de ${propuestaSeleccionada.titulo}`}
+              steps={buildPropuestaTimelineSteps(propuestaSeleccionada)}
+            />
+
+            <div className="grid gap-4 rounded-lg border border-gh-border bg-gh-canvas p-4 sm:grid-cols-2">
+              <div>
+                <p className="text-xs text-gh-muted">
+                  Solicitante / Organismo
+                </p>
+                <p className="mt-0.5 font-semibold text-white">
+                  {obtenerNombreOrganismo(propuestaSeleccionada)}
+                </p>
+              </div>
+
+              <div>
+                <p className="text-xs text-gh-muted">Área orientada</p>
+                <p className="mt-0.5 font-semibold text-status-info">
+                  {propuestaSeleccionada.Sector?.nombre || "General"}
+                </p>
+              </div>
+
+              <div>
+                <p className="text-xs text-gh-muted">Correo electrónico</p>
+                <p className="mt-0.5 break-all text-gh-text">
+                  {obtenerEmailOrganismo(propuestaSeleccionada)}
+                </p>
+              </div>
+
+              <div>
+                <p className="text-xs text-gh-muted">Teléfono de contacto</p>
+                <p className="mt-0.5 text-gh-text">
+                  {propuestaSeleccionada.telefono_contacto || "No especificado"}
+                </p>
+              </div>
+            </div>
 
                   {/* Descripción de utilidad y funciones */}
                   <div>
@@ -798,25 +836,24 @@ export default function Solicitudes() {
                             "Documentación técnica adjunta"}
                         </span>
                         <div className="flex items-center gap-2">
-                          <a
-                            href={propuestaSeleccionada.documento_url}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="rounded border border-gh-border bg-gh-elevated px-2.5 py-1 text-xs font-medium text-status-info hover:bg-gh-border"
-                          >
-                            Visualizar
-                          </a>
-                          <a
-                            href={propuestaSeleccionada.documento_url}
-                            download={
-                              propuestaSeleccionada.documento_nombre || true
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="primary"
+                            onClick={() =>
+                              setDocPreview({
+                                endpoint: `/propuestas/${propuestaSeleccionada.id}/documento`,
+                                fileName:
+                                  propuestaSeleccionada.documento_nombre ||
+                                  `propuesta-${propuestaSeleccionada.id}.pdf`,
+                                title:
+                                  propuestaSeleccionada.documento_nombre ||
+                                  "Documentación técnica adjunta",
+                              })
                             }
-                            target="_blank"
-                            rel="noreferrer"
-                            className="rounded bg-cit-accent px-2.5 py-1 text-xs font-semibold text-white hover:bg-cit-accent-hover"
                           >
-                            Descargar
-                          </a>
+                            Visualizar / Descargar
+                          </Button>
                         </div>
                       </div>
                     ) : (
@@ -908,9 +945,19 @@ export default function Solicitudes() {
                         onSubmit={handleConfirmarDecision}
                         className="space-y-3"
                       >
-                        <p className="text-xs font-semibold uppercase tracking-wide text-white">
-                          Emitir decisión sobre la propuesta
-                        </p>
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <p className="text-xs font-semibold uppercase tracking-wide text-white">
+                            Emitir decisión sobre la propuesta
+                          </p>
+                          <Link
+                            to="/mensajes"
+                            className="inline-flex items-center gap-1 rounded-md border border-gh-border bg-gh-elevated px-2.5 py-1 text-xs font-medium text-gh-text transition-colors hover:border-cit-accent-emphasis hover:text-white"
+                            title="Abrir el chat CITio para pedir aclaraciones al proponente"
+                          >
+                            <span aria-hidden="true">📩</span>
+                            <span>Consultar por chat</span>
+                          </Link>
+                        </div>
 
                         <div className="grid grid-cols-2 gap-2">
                           <label
@@ -927,7 +974,7 @@ export default function Solicitudes() {
                               checked={decision === "ACEPTADA"}
                               onChange={() => setDecision("ACEPTADA")}
                             />
-                            Aceptar e incorporar a Servicios
+                            Aceptar propuesta
                           </label>
 
                           <label
@@ -950,27 +997,39 @@ export default function Solicitudes() {
 
                         {decision === "ACEPTADA" && (
                           <div className="space-y-3 rounded-md border border-gh-border bg-gh-canvas p-3">
-                            <p className="text-xs font-semibold text-cit-accent-emphasis">
-                              Datos del servicio a publicar en el catálogo
-                            </p>
-                            <div>
-                              <label
-                                htmlFor="srv-nombre"
-                                className="mb-1 block text-xs text-gh-muted"
-                              >
-                                Nombre del servicio *
-                              </label>
+                            <label className="flex items-center gap-2 text-xs font-semibold text-cit-accent-emphasis">
                               <input
-                                id="srv-nombre"
-                                required
-                                maxLength={120}
-                                value={servicioNombre}
+                                type="checkbox"
+                                checked={publicarServicio}
                                 onChange={(e) =>
-                                  setServicioNombre(e.target.value)
+                                  setPublicarServicio(e.target.checked)
                                 }
-                                className="input-base"
+                                className="h-4 w-4 rounded border-gh-border accent-cit-accent"
                               />
-                            </div>
+                              <span>
+                                Publicar también como nuevo servicio en el catálogo
+                              </span>
+                            </label>
+                            {publicarServicio && (
+                              <>
+                                <div>
+                                  <label
+                                    htmlFor="srv-nombre"
+                                    className="mb-1 block text-xs text-gh-muted"
+                                  >
+                                    Nombre del servicio *
+                                  </label>
+                                  <input
+                                    id="srv-nombre"
+                                    required
+                                    maxLength={120}
+                                    value={servicioNombre}
+                                    onChange={(e) =>
+                                      setServicioNombre(e.target.value)
+                                    }
+                                    className="input-base"
+                                  />
+                                </div>
                             <div>
                               <label
                                 htmlFor="srv-precio"
@@ -1010,6 +1069,8 @@ export default function Solicitudes() {
                                 className="input-base"
                               />
                             </div>
+                              </>
+                            )}
                           </div>
                         )}
 
@@ -1046,10 +1107,16 @@ export default function Solicitudes() {
                     </div>
                   )}
 
-                  <div className="border-t border-gh-border pt-3">
+                  <div className="flex justify-end gap-2 border-t border-gh-border pt-3">
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      onClick={() => setSeleccionadaId(null)}
+                    >
+                      Cerrar
+                    </Button>
                     <Button
                       variant="danger"
-                      className="w-full"
                       loading={deletingId === propuestaSeleccionada.id}
                       onClick={() => void handleDeletePropuesta(propuestaSeleccionada)}
                     >
@@ -1057,11 +1124,8 @@ export default function Solicitudes() {
                     </Button>
                   </div>
                 </div>
-              </Card>
-            </div>
-          )}
-        </div>
-      )}
+              )}
+      </Modal>
         </>
       ) : (
         <section
@@ -1093,18 +1157,6 @@ export default function Solicitudes() {
                       username: sol.Solicitante.username,
                     })
                   : `Usuario #${sol.user_id}`;
-
-                const telefonoSolicitante =
-                  sol.Solicitante?.Profile?.telefono_whatsapp?.trim() || "";
-                const waUrlSolicitante = telefonoSolicitante
-                  ? (() => {
-                      const clean = telefonoSolicitante.replace(/\D/g, "");
-                      const normalized = clean.startsWith("54") ? clean : `549${clean}`;
-                      return `https://wa.me/${normalized}?text=${encodeURIComponent(
-                        `Hola ${nombreSolicitante}, te escribimos del CIT Formosa por tu Solicitud #${sol.id} (${nombreServicio}).`,
-                      )}`;
-                    })()
-                  : null;
 
                 return (
                   <Card key={sol.id} className="space-y-4">
@@ -1142,17 +1194,14 @@ export default function Solicitudes() {
                           {sol.Estado?.nombre ?? codigoEstado}
                         </Badge>
 
-                        {waUrlSolicitante && (
-                          <a
-                            href={waUrlSolicitante}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="inline-flex items-center gap-1 rounded-md border border-cit-accent/50 bg-cit-accent/10 px-2.5 py-1 text-xs font-medium text-cit-accent-emphasis transition-colors hover:bg-cit-accent hover:text-white"
-                          >
-                            <span aria-hidden="true">💬</span>
-                            <span>Contactar por WhatsApp</span>
-                          </a>
-                        )}
+                        <Link
+                          to="/mensajes"
+                          className="inline-flex items-center gap-1 rounded-md border border-gh-border bg-gh-elevated px-2.5 py-1 text-xs font-medium text-gh-text transition-colors hover:border-cit-accent-emphasis hover:text-white"
+                          title="Abrir el chat de la plataforma para coordinar muestras o insumos"
+                        >
+                          <span aria-hidden="true">📩</span>
+                          <span>Chat CITio</span>
+                        </Link>
 
                         <select
                           aria-label={`Cambiar estado de solicitud #${sol.id}`}
@@ -1167,8 +1216,8 @@ export default function Solicitudes() {
                           className="input-base py-1 text-xs"
                         >
                           <option value="PENDIENTE">Pendiente</option>
-                          <option value="EN_REVISION">En revisión</option>
-                          <option value="ACEPTADA">Aceptada</option>
+                          <option value="EN_REVISION">En revisión / Muestras</option>
+                          <option value="ACEPTADA">En laboratorio</option>
                           <option value="FINALIZADA">Finalizada</option>
                           <option value="RECHAZADO">Rechazada</option>
                         </select>
@@ -1179,9 +1228,9 @@ export default function Solicitudes() {
                           variant="primary"
                           onClick={() => abrirModalResultado(sol)}
                         >
-                          {sol.resultado_archivo_url
-                            ? "Actualizar Resultado (PDF)"
-                            : "Entregar Resultado (PDF)"}
+                          {sol.fecha_entrega_resultado || sol.resultado_archivo_url
+                            ? "Actualizar resultado"
+                            : "Emitir resultado"}
                         </Button>
 
                         <Button
@@ -1202,31 +1251,54 @@ export default function Solicitudes() {
                       steps={buildSolicitudTimelineSteps(sol)}
                     />
 
-                    {sol.resultado_archivo_url && (
-                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-cit-accent/50 bg-cit-forest/35 p-3 text-xs">
-                        <div>
-                          <p className="font-semibold text-cit-accent-emphasis">
-                            ✓ Informe técnico entregado:{" "}
-                            {sol.resultado_nombre || "Resultado.pdf"}
-                          </p>
-                          {(sol.resultado_observaciones ||
-                            sol.observaciones_cit) && (
-                            <p className="mt-0.5 text-gh-muted">
-                              {sol.resultado_observaciones ||
-                                sol.observaciones_cit}
-                            </p>
+                    {(sol.fecha_entrega_resultado ||
+                      sol.resultado_archivo_url ||
+                      sol.resultado_dictamen) && (() => {
+                      const metaDictamen = obtenerMetaDictamen(
+                        sol.resultado_dictamen,
+                      );
+                      return (
+                        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-cit-accent/50 bg-cit-forest/35 p-3 text-xs">
+                          <div className="space-y-1">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <Badge variant={metaDictamen.badgeVariant}>
+                                {metaDictamen.etiqueta}
+                              </Badge>
+                              {sol.resultado_archivo_url && (
+                                <span className="font-semibold text-cit-accent-emphasis">
+                                  📄 {sol.resultado_nombre || "Resultado.pdf"}
+                                </span>
+                              )}
+                            </div>
+                            {(sol.resultado_observaciones ||
+                              sol.observaciones_cit) && (
+                              <p className="text-gh-muted">
+                                {sol.resultado_observaciones ||
+                                  sol.observaciones_cit}
+                              </p>
+                            )}
+                          </div>
+                          {sol.resultado_archivo_url && (
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="secondary"
+                              onClick={() =>
+                                setDocPreview({
+                                  endpoint: `/solicitudes/${sol.id}/resultado`,
+                                  fileName:
+                                    sol.resultado_nombre ||
+                                    `Informe-Solicitud-${sol.id}.pdf`,
+                                  title: `Informe técnico — Solicitud #${sol.id}`,
+                                })
+                              }
+                            >
+                              Ver informe adjunto ↗
+                            </Button>
                           )}
                         </div>
-                        <a
-                          href={sol.resultado_archivo_url}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="font-semibold text-status-info hover:underline"
-                        >
-                          Ver informe entregado ↗
-                        </a>
-                      </div>
-                    )}
+                      );
+                    })()}
                   </Card>
                 );
               })}
@@ -1235,14 +1307,14 @@ export default function Solicitudes() {
         </section>
       )}
 
-      {/* Modal para entregar o actualizar el Resultado Oficial (PDF/imagen) */}
+      {/* Modal para emitir o actualizar el Resultado Técnico */}
       <Modal
         open={Boolean(solicitudResultadoModal)}
         onClose={() => setSolicitudResultadoModal(null)}
         title={
           solicitudResultadoModal
-            ? `Entregar Resultado Oficial — Solicitud #${solicitudResultadoModal.id}`
-            : "Entregar Resultado Oficial"
+            ? `Emitir Resultado Técnico — Solicitud #${solicitudResultadoModal.id}`
+            : "Emitir Resultado Técnico"
         }
       >
         {solicitudResultadoModal && (
@@ -1253,31 +1325,40 @@ export default function Solicitudes() {
                   `Servicio #${solicitudResultadoModal.servicio_id}`}
               </p>
               <p className="mt-0.5 text-gh-muted">
-                Al adjuntar el informe técnico, la solicitud pasará a estado{" "}
-                <strong className="text-cit-accent-emphasis">Finalizada</strong> y el productor podrá descargarlo desde{" "}
-                <strong>Mis Servicios</strong>.
+                Registrá el dictamen y las conclusiones técnicas del laboratorio. El archivo PDF es opcional (útil para protocolos firmados o planillas SENASA).
               </p>
             </div>
 
             <div>
               <label
-                htmlFor="input-archivo-resultado"
+                htmlFor="select-dictamen-resultado"
                 className="mb-1.5 block text-xs font-medium text-gh-text"
               >
-                Informe o certificado oficial (PDF, PNG o JPG — máx. 5 MB) *
+                Tipo de resultado / Dictamen técnico *
               </label>
-              <input
-                id="input-archivo-resultado"
-                type="file"
-                accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg"
-                onChange={handleArchivoResultadoChange}
-                className="block w-full text-xs text-gh-muted file:mr-4 file:rounded-md file:border-0 file:bg-gh-elevated file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-gh-text hover:file:bg-gh-border"
-              />
-              {archivoResultado && (
-                <p className="mt-1 text-xs text-cit-accent-emphasis">
-                  Archivo seleccionado: {archivoResultado.name}
-                </p>
-              )}
+              <select
+                id="select-dictamen-resultado"
+                value={dictamenResultado}
+                onChange={(e) => {
+                  const val = e.target.value as DictamenResultadoSolicitud;
+                  setDictamenResultado(val);
+                  if (val === "MUESTRA_NO_APTA") {
+                    setFinalizarAlEmitir(false);
+                  } else {
+                    setFinalizarAlEmitir(true);
+                  }
+                }}
+                className="input-base"
+              >
+                {DICTAMENES_RESULTADO.map((d) => (
+                  <option key={d.codigo} value={d.codigo}>
+                    {d.etiqueta}
+                  </option>
+                ))}
+              </select>
+              <p className="mt-1 text-xs text-gh-muted">
+                {obtenerMetaDictamen(dictamenResultado).descripcion}
+              </p>
             </div>
 
             <div>
@@ -1285,17 +1366,54 @@ export default function Solicitudes() {
                 htmlFor="input-observaciones-resultado"
                 className="mb-1.5 block text-xs font-medium text-gh-text"
               >
-                Conclusiones u observaciones técnicas para el productor
+                Conclusión, estatus sanitario y recomendaciones técnicas *
               </label>
               <textarea
                 id="input-observaciones-resultado"
-                rows={3}
-                placeholder="Ej.: Análisis NIRS finalizado. Se adjunta certificado con valores de proteína bruta y digestibilidad…"
+                rows={4}
+                placeholder="Ej.: Se analizaron 25 muestras de suero bovino para Brucelosis: 23 negativas y 2 positivas. Se recomienda aislar reactores y repetir muestreo en 30 días."
                 value={observacionesResultado}
                 onChange={(e) => setObservacionesResultado(e.target.value)}
                 className="input-base"
               />
             </div>
+
+            <div>
+              <label
+                htmlFor="input-archivo-resultado"
+                className="mb-1.5 block text-xs font-medium text-gh-text"
+              >
+                Adjuntar informe o certificado oficial (PDF, PNG, JPG o WEBP — opcional, máx. 10 MB)
+              </label>
+              <input
+                id="input-archivo-resultado"
+                type="file"
+                accept=".pdf,.png,.jpg,.jpeg,.webp,application/pdf,image/png,image/jpeg,image/webp"
+                onChange={handleArchivoResultadoChange}
+                className="block w-full text-xs text-gh-muted file:mr-4 file:rounded-md file:border-0 file:bg-gh-elevated file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-gh-text hover:file:bg-gh-border"
+              />
+              {archivoResultado ? (
+                <p className="mt-1 text-xs text-cit-accent-emphasis">
+                  Archivo seleccionado: {archivoResultado.name}
+                </p>
+              ) : solicitudResultadoModal.resultado_archivo_url ? (
+                <p className="mt-1 text-xs text-gh-muted">
+                  Informe adjunto actual: {solicitudResultadoModal.resultado_nombre} (podés dejarlo vacío para conservarlo).
+                </p>
+              ) : null}
+            </div>
+
+            <label className="flex items-center gap-2 text-xs text-gh-text">
+              <input
+                type="checkbox"
+                checked={finalizarAlEmitir}
+                onChange={(e) => setFinalizarAlEmitir(e.target.checked)}
+                className="h-4 w-4 rounded border-gh-border accent-cit-accent"
+              />
+              <span>
+                Marcar la solicitud como <strong>Finalizada</strong> al emitir este resultado
+              </span>
+            </label>
 
             <div className="flex justify-end gap-2 pt-2">
               <Button
@@ -1306,12 +1424,20 @@ export default function Solicitudes() {
                 Cancelar
               </Button>
               <Button type="submit" loading={subiendoResultado}>
-                Confirmar y entregar resultado
+                Emitir y notificar resultado
               </Button>
             </div>
           </form>
         )}
       </Modal>
+
+      <DocumentPreviewModal
+        open={Boolean(docPreview)}
+        onClose={() => setDocPreview(null)}
+        title={docPreview?.title || "Vista previa de documento"}
+        endpoint={docPreview?.endpoint ?? null}
+        fileName={docPreview?.fileName ?? null}
+      />
     </div>
   );
 }

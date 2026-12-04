@@ -210,7 +210,7 @@ export default function Notificaciones() {
               </Button>
             )}
             <LinkButton to="/ajustes/notificaciones" variant="secondary" size="sm">
-              Configurar avisos y WhatsApp
+              Configurar avisos y notificaciones
             </LinkButton>
             {isCIT && (
               <Button

@@ -1,5 +1,4 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
 
 import logoCitio from "../assets/logo-CITio.png";
 import logoCitFormosa from "../assets/logo-cit-formosa.jpg";
@@ -58,11 +57,6 @@ export default function Home() {
   );
   const pctPendientes = Math.round(
     (metricas.distribucion_solicitudes.pendientes / totalSolicitudes) * 100,
-  );
-
-  const totalPropuestas = Math.max(metricas.propuestas_recibidas, 1);
-  const pctPropuestasConvertidas = Math.round(
-    (metricas.propuestas_convertidas / totalPropuestas) * 100,
   );
 
   return (
@@ -175,7 +169,7 @@ export default function Home() {
             </div>
             <p className="text-xs leading-relaxed text-gh-muted">
               Coordiná el envío de muestras y revisá cada etapa en{" "}
-              <strong className="text-gh-text">Mis Servicios</strong> con avisos en la plataforma y WhatsApp.
+              <strong className="text-gh-text">Mis Servicios</strong> con avisos y chat directo en la plataforma.
             </p>
           </Card>
 
@@ -221,15 +215,14 @@ export default function Home() {
         )}
 
         {loadingMetricas ? (
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4" aria-busy="true">
-            <Skeleton className="h-28 w-full rounded-xl" />
+          <div className="grid gap-4 sm:grid-cols-3" aria-busy="true">
             <Skeleton className="h-28 w-full rounded-xl" />
             <Skeleton className="h-28 w-full rounded-xl" />
             <Skeleton className="h-28 w-full rounded-xl" />
           </div>
         ) : (
           <>
-            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <div className="grid gap-4 sm:grid-cols-3">
               <Card className="space-y-2 border-cit-accent/40">
                 <div className="flex flex-wrap items-center justify-between gap-1.5">
                   <span className="text-xs font-medium text-gh-muted">
@@ -276,29 +269,6 @@ export default function Home() {
               <Card className="space-y-2 border-gh-border">
                 <div className="flex flex-wrap items-center justify-between gap-1.5">
                   <span className="text-xs font-medium text-gh-muted">
-                    Resultados Digitales (PDF)
-                  </span>
-                  <Badge variant="success" className="whitespace-nowrap">
-                    Trazabilidad
-                  </Badge>
-                </div>
-                <p
-                  data-testid="kpi-resultados-entregados"
-                  className="text-3xl font-bold text-white"
-                >
-                  {metricas.resultados_entregados}
-                  <span className="ml-1.5 text-sm font-normal text-gh-muted">
-                    / {metricas.solicitudes_totales} solicitudes
-                  </span>
-                </p>
-                <p className="text-xs text-cit-accent-emphasis">
-                  Informes oficiales descargables sin viajar
-                </p>
-              </Card>
-
-              <Card className="space-y-2 border-gh-border">
-                <div className="flex flex-wrap items-center justify-between gap-1.5">
-                  <span className="text-xs font-medium text-gh-muted">
                     Formación y Valoración
                   </span>
                   <Badge variant="warning" className="whitespace-nowrap">
@@ -323,217 +293,75 @@ export default function Home() {
               </Card>
             </div>
 
-            {/* Barras visuales de distribución y conversión */}
-            <div className="grid gap-4 lg:grid-cols-2">
-              <Card className="space-y-3">
-                <div className="flex items-center justify-between">
-                  <h3 className="text-sm font-semibold text-white">
-                    Estado de Solicitudes Técnicas
-                  </h3>
-                  <span className="text-xs text-gh-muted">
-                    {metricas.solicitudes_totales} registradas
-                  </span>
-                </div>
+            {/* Barras visuales de distribución de solicitudes */}
+            <Card className="space-y-3">
+              <div className="flex items-center justify-between">
+                <h3 className="text-sm font-semibold text-white">
+                  Estado de Solicitudes Técnicas
+                </h3>
+                <span className="text-xs text-gh-muted">
+                  {metricas.solicitudes_totales} registradas
+                </span>
+              </div>
 
-                <div className="space-y-2.5 text-xs">
-                  <div>
-                    <div className="mb-1 flex justify-between">
-                      <span className="text-gh-muted">
-                        Finalizadas con informe
-                      </span>
-                      <span className="font-semibold text-cit-accent-emphasis">
-                        {metricas.distribucion_solicitudes.finalizadas}
-                      </span>
-                    </div>
-                    <div className="h-2 w-full overflow-hidden rounded-full bg-gh-elevated">
-                      <div
-                        className="h-full rounded-full bg-cit-accent transition-all"
-                        style={{ width: `${pctFinalizadas}%` }}
-                      />
-                    </div>
-                  </div>
-
-                  <div>
-                    <div className="mb-1 flex justify-between">
-                      <span className="text-gh-muted">
-                        En curso / En laboratorio
-                      </span>
-                      <span className="font-semibold text-status-info">
-                        {metricas.distribucion_solicitudes.en_curso}
-                      </span>
-                    </div>
-                    <div className="h-2 w-full overflow-hidden rounded-full bg-gh-elevated">
-                      <div
-                        className="h-full rounded-full bg-status-info-emphasis transition-all"
-                        style={{ width: `${pctEnCurso}%` }}
-                      />
-                    </div>
-                  </div>
-
-                  <div>
-                    <div className="mb-1 flex justify-between">
-                      <span className="text-gh-muted">
-                        Pendientes de asignación
-                      </span>
-                      <span className="font-semibold text-status-warning">
-                        {metricas.distribucion_solicitudes.pendientes}
-                      </span>
-                    </div>
-                    <div className="h-2 w-full overflow-hidden rounded-full bg-gh-elevated">
-                      <div
-                        className="h-full rounded-full bg-status-warning transition-all"
-                        style={{ width: `${pctPendientes}%` }}
-                      />
-                    </div>
-                  </div>
-                </div>
-              </Card>
-
-              <Card className="flex flex-col justify-between space-y-3">
+              <div className="space-y-2.5 text-xs">
                 <div>
-                  <div className="flex items-center justify-between">
-                    <h3 className="text-sm font-semibold text-white">
-                      Circuito &ldquo;De Problemática a Servicio Oficial&rdquo;
-                    </h3>
-                    <Badge variant="success">Vinculación Productiva</Badge>
-                  </div>
-                  <p className="mt-1.5 text-xs leading-relaxed text-gh-muted">
-                    Las problemáticas enviadas por productores y cooperativas desde{" "}
-                    <strong className="text-gh-text">Proponer</strong> son evaluadas por investigadores del CIT y se transforman en servicios permanentes para toda la provincia.
-                  </p>
-                </div>
-
-                <div className="space-y-1.5 text-xs">
-                  <div className="flex justify-between">
+                  <div className="mb-1 flex justify-between">
                     <span className="text-gh-muted">
-                      Propuestas aprobadas e integradas al catálogo
+                      Finalizadas con informe
                     </span>
                     <span className="font-semibold text-cit-accent-emphasis">
-                      {metricas.propuestas_convertidas} de{" "}
-                      {metricas.propuestas_recibidas}
+                      {metricas.distribucion_solicitudes.finalizadas}
                     </span>
                   </div>
-                  <div className="h-2.5 w-full overflow-hidden rounded-full bg-gh-elevated">
+                  <div className="h-2 w-full overflow-hidden rounded-full bg-gh-elevated">
                     <div
-                      className="h-full rounded-full bg-gradient-to-r from-cit-accent to-cit-accent-emphasis transition-all"
-                      style={{ width: `${pctPropuestasConvertidas}%` }}
+                      className="h-full rounded-full bg-cit-accent transition-all"
+                      style={{ width: `${pctFinalizadas}%` }}
                     />
                   </div>
                 </div>
-              </Card>
-            </div>
+
+                <div>
+                  <div className="mb-1 flex justify-between">
+                    <span className="text-gh-muted">
+                      En curso / En laboratorio
+                    </span>
+                    <span className="font-semibold text-status-info">
+                      {metricas.distribucion_solicitudes.en_curso}
+                    </span>
+                  </div>
+                  <div className="h-2 w-full overflow-hidden rounded-full bg-gh-elevated">
+                    <div
+                      className="h-full rounded-full bg-status-info-emphasis transition-all"
+                      style={{ width: `${pctEnCurso}%` }}
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <div className="mb-1 flex justify-between">
+                    <span className="text-gh-muted">
+                      Pendientes de asignación
+                    </span>
+                    <span className="font-semibold text-status-warning">
+                      {metricas.distribucion_solicitudes.pendientes}
+                    </span>
+                  </div>
+                  <div className="h-2 w-full overflow-hidden rounded-full bg-gh-elevated">
+                    <div
+                      className="h-full rounded-full bg-status-warning transition-all"
+                      style={{ width: `${pctPendientes}%` }}
+                    />
+                  </div>
+                </div>
+              </div>
+            </Card>
           </>
         )}
       </section>
 
-      {/* 3. Accesos visuales a las secciones principales */}
-      <section aria-labelledby="heading-accesos">
-        <div className="mb-3 flex items-center justify-between">
-          <h2 id="heading-accesos" className="text-lg font-semibold text-white">
-            Accesos rápidos a la plataforma
-          </h2>
-          <span className="text-xs text-gh-muted">
-            Navegación directa por módulos
-          </span>
-        </div>
-
-        <div
-          className={`grid gap-3 sm:grid-cols-2 ${
-            isCIT ? "lg:grid-cols-5" : "lg:grid-cols-4"
-          }`}
-        >
-          <Link
-            to="/servicios"
-            className="group flex flex-col justify-between rounded-lg border border-gh-border bg-gh-surface p-4 transition-colors hover:border-cit-accent-emphasis hover:bg-gh-overlay"
-          >
-            <div>
-              <div className="flex items-center justify-between">
-                <span className="text-sm font-semibold text-white group-hover:text-cit-accent-emphasis">
-                  Servicios
-                </span>
-                <span className="text-xs text-cit-accent-emphasis">→</span>
-              </div>
-              <p className="mt-1.5 text-xs text-gh-muted">
-                Catálogo de análisis clínicos, diagnósticos y ensayos del CIT.
-              </p>
-            </div>
-          </Link>
-
-          <Link
-            to="/capacitaciones"
-            className="group flex flex-col justify-between rounded-lg border border-gh-border bg-gh-surface p-4 transition-colors hover:border-cit-accent-emphasis hover:bg-gh-overlay"
-          >
-            <div>
-              <div className="flex items-center justify-between">
-                <span className="text-sm font-semibold text-white group-hover:text-cit-accent-emphasis">
-                  Capacitaciones
-                </span>
-                <span className="text-xs text-cit-accent-emphasis">→</span>
-              </div>
-              <p className="mt-1.5 text-xs text-gh-muted">
-                Talleres técnicos, jornadas de campo e inscripción en línea.
-              </p>
-            </div>
-          </Link>
-
-          {isCIT && (
-            <Link
-              to="/solicitudes"
-              className="group flex flex-col justify-between rounded-lg border border-gh-border bg-gh-surface p-4 transition-colors hover:border-cit-accent-emphasis hover:bg-gh-overlay"
-            >
-              <div>
-                <div className="flex items-center justify-between">
-                  <span className="text-sm font-semibold text-white group-hover:text-cit-accent-emphasis">
-                    Solicitudes
-                  </span>
-                  <span className="text-xs text-cit-accent-emphasis">→</span>
-                </div>
-                <p className="mt-1.5 text-xs text-gh-muted">
-                  Bandeja interna de revisión, dictamen y entrega de resultados.
-                </p>
-              </div>
-            </Link>
-          )}
-
-          <Link
-            to="/publicaciones"
-            className="group flex flex-col justify-between rounded-lg border border-gh-border bg-gh-surface p-4 transition-colors hover:border-cit-accent-emphasis hover:bg-gh-overlay"
-          >
-            <div>
-              <div className="flex items-center justify-between">
-                <span className="text-sm font-semibold text-white group-hover:text-cit-accent-emphasis">
-                  Publicaciones
-                </span>
-                <span className="text-xs text-cit-accent-emphasis">→</span>
-              </div>
-              <p className="mt-1.5 text-xs text-gh-muted">
-                Artículos técnicos sobre patologías, enfermedades, parásitos y plagas.
-              </p>
-            </div>
-          </Link>
-
-          <Link
-            to="/proponer"
-            className="group flex flex-col justify-between rounded-lg border border-gh-border bg-gh-surface p-4 transition-colors hover:border-cit-accent-emphasis hover:bg-gh-overlay"
-          >
-            <div>
-              <div className="flex items-center justify-between">
-                <span className="text-sm font-semibold text-white group-hover:text-cit-accent-emphasis">
-                  Proponer
-                </span>
-                <span className="text-xs text-cit-accent-emphasis">→</span>
-              </div>
-              <p className="mt-1.5 text-xs text-gh-muted">
-                {isCIT
-                  ? "Evaluación y dictamen técnico de problemáticas agropecuarias."
-                  : "Presentación de problemáticas productivas para vinculación con el CIT."}
-              </p>
-            </div>
-          </Link>
-        </div>
-      </section>
-
-      {/* 4. Sección Institucional: ¿Qué es el CIT Formosa? y ¿Qué es CITio? */}
+      {/* 3. Sección Institucional: ¿Qué es el CIT Formosa? y ¿Qué es CITio? */}
       <section
         aria-label="Información institucional sobre CIT Formosa y CITio"
         className="grid gap-6 lg:grid-cols-2"

@@ -9,8 +9,20 @@ import type { Rol } from "./roles";
 import type { Usuario, UsuarioResumenDTO } from "./servicios";
 import type { Solicitud, SolicitudDTO } from "./solicitudes";
 
-export type EstadoInscripcionCapacitacion = "INSCRIPTO" | "EN_CURSO" | "FINALIZADO";
+export type EstadoInscripcionCapacitacion =
+  | "PENDIENTE"
+  | "INSCRIPTO"
+  | "EN_CURSO"
+  | "FINALIZADO"
+  | "RECHAZADO";
 export type TipoPerfil = "PRODUCTOR" | "ENTIDAD_COOPERATIVA";
+
+export interface SolicitarInscripcionInput {
+  nombre_completo: string;
+  edad: number;
+  correo: string;
+  dni: string;
+}
 
 export interface UsuarioDTO {
   id: number;
@@ -66,6 +78,10 @@ export interface InscripcionCapacitacionDTO {
   user_id: number;
   publicacion_id: number;
   estado: EstadoInscripcionCapacitacion;
+  nombre_completo?: string | null;
+  edad?: number | null;
+  correo?: string | null;
+  dni?: string | null;
   observaciones?: string | null;
   createdAt: string;
   Publicacion?: PublicacionDTO;
@@ -77,6 +93,10 @@ export interface InscripcionCapacitacion {
   user_id: number;
   publicacion_id: number;
   estado: EstadoInscripcionCapacitacion;
+  nombre_completo?: string | null;
+  edad?: number | null;
+  correo?: string | null;
+  dni?: string | null;
   observaciones: string | null;
   createdAt: string;
   Publicacion?: Publicacion;

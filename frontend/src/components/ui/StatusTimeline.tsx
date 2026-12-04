@@ -82,45 +82,88 @@ export function StatusTimeline({
   ariaLabel = "Línea de seguimiento de estado",
   className = "",
 }: StatusTimelineProps) {
+  const pasoDestacado =
+    steps.find(
+      (s) =>
+        s.status === "current" ||
+        s.status === "rejected" ||
+        s.status === "cancelled",
+    ) ??
+    [...steps].reverse().find((s) => s.status === "completed") ??
+    steps[0];
+
   return (
     <div
       aria-label={ariaLabel}
-      className={`rounded-xl border border-gh-elevated bg-gh-canvas/80 p-3.5 ${className}`}
+      className={`rounded-xl border border-gh-elevated bg-gh-canvas/70 px-4 py-3 ${className}`}
     >
-      <ol className="grid gap-3 sm:grid-cols-3">
-        {steps.map((step, index) => (
-          <li
-            key={step.id}
-            className="relative flex items-start gap-2.5 rounded-lg border border-gh-elevated/80 bg-gh-surface/60 p-2.5"
-          >
-            <div
-              className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full border transition-colors ${STEP_CIRCLE_CLASSES[step.status]}`}
-            >
-              <StepIcon status={step.status} index={index} />
-            </div>
+      <ol className="flex items-start justify-between gap-2">
+        {steps.map((step, index) => {
+          const isLast = index === steps.length - 1;
+          const lineCompleted = step.status === "completed";
 
-            <div className="min-w-0 flex-1 space-y-0.5">
-              <div className="flex flex-wrap items-center justify-between gap-1">
+          return (
+            <li
+              key={step.id}
+              className={`flex min-w-0 flex-col items-center text-center ${
+                isLast ? "shrink-0" : "flex-1"
+              }`}
+            >
+              <div className="flex w-full items-center">
+                {index > 0 && (
+                  <div
+                    aria-hidden="true"
+                    className={`h-0.5 flex-1 rounded-full transition-colors ${
+                      steps[index - 1]?.status === "completed"
+                        ? "bg-cit-accent"
+                        : "bg-gh-border"
+                    }`}
+                  />
+                )}
+                <div
+                  className={`mx-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-full border transition-colors ${STEP_CIRCLE_CLASSES[step.status]}`}
+                >
+                  <StepIcon status={step.status} index={index} />
+                </div>
+                {!isLast && (
+                  <div
+                    aria-hidden="true"
+                    className={`h-0.5 flex-1 rounded-full transition-colors ${
+                      lineCompleted ? "bg-cit-accent" : "bg-gh-border"
+                    }`}
+                  />
+                )}
+              </div>
+
+              <div className="mt-1.5 px-1">
                 <p
-                  className={`text-xs font-semibold leading-tight ${STEP_LABEL_CLASSES[step.status]}`}
+                  className={`text-[11px] font-semibold leading-snug sm:text-xs ${STEP_LABEL_CLASSES[step.status]}`}
                 >
                   {step.label}
                 </p>
                 {step.date && (
-                  <span className="text-xs text-gh-muted">
+                  <p className="mt-0.5 text-[10px] text-gh-muted">
                     {step.date}
-                  </span>
+                  </p>
                 )}
               </div>
-              {step.description && (
-                <p className="text-xs leading-snug text-gh-muted">
-                  {step.description}
-                </p>
-              )}
-            </div>
-          </li>
-        ))}
+            </li>
+          );
+        })}
       </ol>
+
+      {pasoDestacado?.description && (
+        <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-gh-elevated/80 pt-2.5 text-xs text-gh-muted">
+          <span
+            className={`font-semibold ${STEP_LABEL_CLASSES[pasoDestacado.status]}`}
+          >
+            {pasoDestacado.label.replace(/^\d+\.\s*/, "")}:
+          </span>
+          <span className="leading-snug text-gh-text/90">
+            {pasoDestacado.description}
+          </span>
+        </div>
+      )}
     </div>
   );
 }

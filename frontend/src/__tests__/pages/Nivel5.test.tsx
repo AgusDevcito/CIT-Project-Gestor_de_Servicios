@@ -197,8 +197,8 @@ describe("Spec-003 Nivel 5 — Campanilla, Centro de Notificaciones y Ajustes/No
       }),
     ).toBeInTheDocument();
     expect(
-      screen.getByText(/Número vinculado: \+54 9 370 4556677/i),
-    ).toBeInTheDocument();
+      screen.queryByText(/Recibir alertas automáticas vía WhatsApp/i),
+    ).not.toBeInTheDocument();
 
     const checkUpdates = screen.getByLabelText(
       /Actualizaciones y comunicados de la plataforma/i,

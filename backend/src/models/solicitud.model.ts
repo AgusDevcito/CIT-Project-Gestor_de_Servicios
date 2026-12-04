@@ -11,6 +11,14 @@ import type { Estado } from "./estado.model.js";
 import type { Servicio } from "./servicio.model.js";
 import type { User } from "./user.model.js";
 
+export const RESULTADO_DICTAMENES = [
+    "INFORME_EMITIDO",
+    "NEGATIVO",
+    "POSITIVO",
+    "MUESTRA_NO_APTA",
+] as const;
+export type ResultadoDictamen = (typeof RESULTADO_DICTAMENES)[number];
+
 export class Solicitud extends Model<InferAttributes<Solicitud>, InferCreationAttributes<Solicitud>> {
     declare id: CreationOptional<number>;
     declare user_id: number;
@@ -24,6 +32,7 @@ export class Solicitud extends Model<InferAttributes<Solicitud>, InferCreationAt
     declare resultado_archivo_url: CreationOptional<string | null>;
     declare resultado_nombre: CreationOptional<string | null>;
     declare resultado_observaciones: CreationOptional<string | null>;
+    declare resultado_dictamen: CreationOptional<ResultadoDictamen | null>;
     declare fecha_entrega_resultado: CreationOptional<Date | null>;
     declare beneficiario_nombre: CreationOptional<string | null>;
     declare beneficiario_dni_cuit: CreationOptional<string | null>;
@@ -78,6 +87,11 @@ Solicitud.init(
         },
         resultado_observaciones: {
             type: DataTypes.TEXT,
+            allowNull: true,
+            defaultValue: null,
+        },
+        resultado_dictamen: {
+            type: DataTypes.STRING(40),
             allowNull: true,
             defaultValue: null,
         },

@@ -7,6 +7,7 @@ import {
   badgeVariantPorEstado,
   Button,
   Card,
+  DocumentPreviewModal,
   EmptyState,
   PageHeader,
   Skeleton,
@@ -17,6 +18,7 @@ import { LinkButton } from "../components/ui/LinkButton";
 import { useAuth } from "../context/useAuth";
 import { getApiError } from "../domain/errors";
 import type { InscripcionCapacitacion, Solicitud } from "../domain/entidades";
+import { obtenerMetaDictamen } from "../domain/solicitudes";
 import { formatearFecha, formatearPrecio } from "../lib/formatters";
 import {
   cancelInscripcionCapacitacion,
@@ -60,6 +62,11 @@ export default function MisServicios() {
   const [feedback, setFeedback] = useState("");
   const [cancelingId, setCancelingId] = useState<number | null>(null);
   const [deletingId, setDeletingId] = useState<number | null>(null);
+  const [docPreview, setDocPreview] = useState<{
+    endpoint: string;
+    fileName: string;
+    title: string;
+  } | null>(null);
   const [cancelingCapId, setCancelingCapId] = useState<number | null>(null);
 
   useEffect(() => {
@@ -413,45 +420,74 @@ export default function MisServicios() {
                       steps={buildSolicitudTimelineSteps(sol)}
                     />
 
-                    {sol.resultado_archivo_url && (
-                      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-cit-accent/60 bg-cit-forest/40 p-4">
-                        <div className="space-y-1">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <Badge variant="success">
-                              Informe Técnico Oficial CIT
-                            </Badge>
-                            {sol.fecha_entrega_resultado && (
-                              <span className="text-xs text-gh-muted">
-                                Entregado el{" "}
-                                {formatearFecha(sol.fecha_entrega_resultado)}
-                              </span>
+                    {(sol.fecha_entrega_resultado ||
+                      sol.resultado_archivo_url ||
+                      sol.resultado_dictamen) && (() => {
+                      const metaDictamen = obtenerMetaDictamen(
+                        sol.resultado_dictamen,
+                      );
+                      return (
+                        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-cit-accent/60 bg-cit-forest/40 p-4">
+                          <div className="space-y-1.5">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <Badge variant={metaDictamen.badgeVariant}>
+                                {metaDictamen.etiqueta}
+                              </Badge>
+                              {sol.fecha_entrega_resultado && (
+                                <span className="text-xs text-gh-muted">
+                                  Emitido el{" "}
+                                  {formatearFecha(sol.fecha_entrega_resultado)}
+                                </span>
+                              )}
+                            </div>
+                            {sol.resultado_archivo_url && (
+                              <p className="text-sm font-semibold text-gh-text">
+                                📄{" "}
+                                {sol.resultado_nombre ||
+                                  `Informe-Resultado-Solicitud-${sol.id}.pdf`}
+                              </p>
+                            )}
+                            {(sol.resultado_observaciones ||
+                              sol.observaciones_cit) && (
+                              <p className="whitespace-pre-line text-xs leading-relaxed text-gh-text">
+                                {sol.resultado_observaciones ||
+                                  sol.observaciones_cit}
+                              </p>
                             )}
                           </div>
-                          <p className="text-sm font-semibold text-gh-text">
-                            📄{" "}
-                            {sol.resultado_nombre ||
-                              `Informe-Resultado-Solicitud-${sol.id}.pdf`}
-                          </p>
-                          {(sol.resultado_observaciones ||
-                            sol.observaciones_cit) && (
-                            <p className="text-xs text-gh-muted">
-                              {sol.resultado_observaciones ||
-                                sol.observaciones_cit}
-                            </p>
-                          )}
-                        </div>
 
-                        <a
-                          href={sol.resultado_archivo_url}
-                          download={sol.resultado_nombre || true}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="inline-flex items-center gap-1.5 rounded-md bg-cit-accent px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-cit-accent-hover"
-                        >
-                          Descargar Resultado Oficial (PDF)
-                        </a>
-                      </div>
-                    )}
+                          <div className="flex flex-wrap items-center gap-2">
+                            {sol.resultado_archivo_url && (
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="primary"
+                                onClick={() =>
+                                  setDocPreview({
+                                    endpoint: `/solicitudes/${sol.id}/resultado`,
+                                    fileName:
+                                      sol.resultado_nombre ||
+                                      `Informe-Resultado-Solicitud-${sol.id}.pdf`,
+                                    title: `Informe técnico — ${nombreServicio}`,
+                                  })
+                                }
+                              >
+                                Ver / Descargar Resultado Oficial (PDF)
+                              </Button>
+                            )}
+                            <LinkButton
+                              to={`/mensajes?tipo=SERVICIO&ref=${sol.servicio_id}&asunto=${encodeURIComponent(
+                                `${nombreServicio} (Solicitud #${sol.id})`,
+                              )}`}
+                              variant="secondary"
+                              size="sm"
+                            >
+                              📩 Consultar por chat
+                            </LinkButton>
+                          </div>
+                        </div>
+                      );
+                    })()}
                   </Card>
                 );
               })}
@@ -560,6 +596,13 @@ export default function MisServicios() {
           )}
         </section>
       )}
+      <DocumentPreviewModal
+        open={Boolean(docPreview)}
+        onClose={() => setDocPreview(null)}
+        title={docPreview?.title || "Informe oficial"}
+        endpoint={docPreview?.endpoint ?? null}
+        fileName={docPreview?.fileName ?? null}
+      />
     </div>
   );
 }

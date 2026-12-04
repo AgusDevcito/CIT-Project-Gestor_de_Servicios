@@ -25,9 +25,14 @@ const ESTADOS_SOLICITUD_ACTIVA: readonly string[] = [
     ESTADO.ACEPTADA,
 ];
 
-const ALLOWED_EXTENSIONS = new Set([".pdf", ".png", ".jpg", ".jpeg"]);
-const ALLOWED_MIMES = new Set(["application/pdf", "image/png", "image/jpeg"]);
-const MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024;
+const ALLOWED_EXTENSIONS = new Set([".pdf", ".png", ".jpg", ".jpeg", ".webp"]);
+const ALLOWED_MIMES = new Set([
+    "application/pdf",
+    "image/png",
+    "image/jpeg",
+    "image/webp",
+]);
+const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024;
 
 const safeUnlink = async (filePath?: string): Promise<void> => {
     if (!filePath) return;
@@ -67,17 +72,33 @@ const validarArchivoResultado = async (
 
     const buffer = await fsPromises.readFile(file.path);
     const detected = await fileTypeFromBuffer(buffer);
-    const esPdfPorCabecera =
-        buffer.length >= 5 && buffer.subarray(0, 5).toString("ascii") === "%PDF-";
+    const head = buffer.subarray(0, 1024).toString("latin1");
+    const esEjecutableOScript =
+        (buffer.length >= 2 && buffer[0] === 0x4d && buffer[1] === 0x5a) ||
+        (buffer.length >= 4 && buffer[0] === 0x7f && buffer[1] === 0x45 && buffer[2] === 0x4c && buffer[3] === 0x46) ||
+        /<script[\s>]/i.test(head);
+
+    const esPdfPorCabecera = buffer.length >= 4 && head.includes("%PDF-");
+    const mimeReportado = (file.mimetype || "").toLowerCase();
+    const mimeReportadoOk =
+        !mimeReportado ||
+        mimeReportado === "application/octet-stream" ||
+        ALLOWED_MIMES.has(mimeReportado) ||
+        mimeReportado === "application/x-pdf" ||
+        mimeReportado === "image/jpg" ||
+        mimeReportado === "image/x-png" ||
+        mimeReportado === "image/pjpeg";
 
     const mimeValido =
-        (detected && ALLOWED_MIMES.has(detected.mime)) ||
-        (ext === ".pdf" && esPdfPorCabecera);
+        !esEjecutableOScript &&
+        ((detected && ALLOWED_MIMES.has(detected.mime)) ||
+            (ext === ".pdf" && (esPdfPorCabecera || mimeReportadoOk)) ||
+            (ext !== ".pdf" && mimeReportadoOk));
 
     if (!mimeValido) {
         await safeUnlink(file.path);
         throw validationError(
-            "El contenido del archivo no corresponde a un informe PDF o imagen PNG/JPG válida.",
+            "El contenido del archivo no corresponde a un informe PDF o imagen PNG/JPG/WEBP válida.",
         );
     }
 
@@ -231,9 +252,24 @@ export const updateEstado = async (
     return (await solicitudRepository.findById(id)) ?? solicitud;
 };
 
+const DICTAMENES_VALIDOS = new Set([
+    "INFORME_EMITIDO",
+    "NEGATIVO",
+    "POSITIVO",
+    "MUESTRA_NO_APTA",
+]);
+
+const ETIQUETA_DICTAMEN: Record<string, string> = {
+    INFORME_EMITIDO: "Informe técnico emitido",
+    NEGATIVO: "Negativo / Sin hallazgos",
+    POSITIVO: "Positivo / Hallazgos detectados",
+    MUESTRA_NO_APTA: "Muestra no apta / Repetir toma",
+};
+
 export const adjuntarResultado = async (
     id: number,
     input: {
+        dictamen?: string | null;
         observaciones?: string | null;
         resultado_url?: string | null;
         resultado_nombre?: string | null;
@@ -256,11 +292,24 @@ export const adjuntarResultado = async (
     if (codigoActual === ESTADO.CANCELADA || codigoActual === "CANCELADO") {
         if (file) await safeUnlink(file.path);
         throw conflictError(
-            "No se puede adjuntar un resultado a una solicitud cancelada.",
+            "No se puede emitir un resultado sobre una solicitud cancelada.",
         );
     }
 
-    let resolvedUrl = input.resultado_url?.trim() || solicitud.resultado_archivo_url || null;
+    const dictamenRaw =
+        typeof input.dictamen === "string" && input.dictamen.trim()
+            ? input.dictamen.trim().toUpperCase()
+            : solicitud.resultado_dictamen ?? "INFORME_EMITIDO";
+
+    if (!DICTAMENES_VALIDOS.has(dictamenRaw)) {
+        if (file) await safeUnlink(file.path);
+        throw validationError(
+            "El tipo de dictamen debe ser INFORME_EMITIDO, NEGATIVO, POSITIVO o MUESTRA_NO_APTA.",
+        );
+    }
+
+    let resolvedUrl =
+        input.resultado_url?.trim() || solicitud.resultado_archivo_url || null;
     let resolvedNombre =
         input.resultado_nombre?.trim() || solicitud.resultado_nombre || null;
 
@@ -280,19 +329,26 @@ export const adjuntarResultado = async (
         resolvedNombre = validado.resultadoNombre;
     }
 
-    if (!resolvedUrl) {
-        throw validationError(
-            "Debés adjuntar un archivo PDF o imagen con el informe de resultados.",
-        );
-    }
-
     const observacionesLimpias =
         typeof input.observaciones === "string" && input.observaciones.trim()
             ? input.observaciones.trim()
             : solicitud.resultado_observaciones ?? null;
 
+    if (!resolvedUrl && (!observacionesLimpias || observacionesLimpias.length < 5)) {
+        throw validationError(
+            "Ingresá una conclusión u observación técnica (mínimo 5 caracteres) o adjuntá un archivo PDF/imagen.",
+        );
+    }
+
+    solicitud.resultado_dictamen = dictamenRaw as
+        | "INFORME_EMITIDO"
+        | "NEGATIVO"
+        | "POSITIVO"
+        | "MUESTRA_NO_APTA";
     solicitud.resultado_archivo_url = resolvedUrl;
-    solicitud.resultado_nombre = resolvedNombre || `Informe-Solicitud-${id}.pdf`;
+    solicitud.resultado_nombre = resolvedUrl
+        ? resolvedNombre || `Informe-Solicitud-${id}.pdf`
+        : null;
     solicitud.resultado_observaciones = observacionesLimpias;
     if (observacionesLimpias) {
         solicitud.observaciones_cit = observacionesLimpias;
@@ -300,9 +356,9 @@ export const adjuntarResultado = async (
     solicitud.fecha_entrega_resultado = new Date();
 
     const debeFinalizar =
-        input.finalizar === undefined ||
-        input.finalizar === true ||
-        input.finalizar === "true";
+        input.finalizar === undefined
+            ? dictamenRaw !== "MUESTRA_NO_APTA"
+            : input.finalizar === true || input.finalizar === "true";
 
     if (debeFinalizar) {
         const estadoFinalizada = await ensureEstado(
@@ -316,14 +372,19 @@ export const adjuntarResultado = async (
 
     await solicitudRepository.save(solicitud);
 
+    const etiquetaDictamen =
+        ETIQUETA_DICTAMEN[dictamenRaw] || "Resultado técnico emitido";
+
     await notificacionService
         .crearNotificacionParaUsuario({
             userId: solicitud.user_id,
             tipo: "ACTIVIDAD_USUARIO",
-            titulo: `Resultado Oficial disponible — Solicitud #${id}`,
+            titulo: `Resultado disponible (${etiquetaDictamen}) — Solicitud #${id}`,
             mensaje:
                 solicitud.resultado_observaciones ||
-                `Ya podés descargar el informe técnico (${solicitud.resultado_nombre}) desde Mis Servicios.`,
+                (solicitud.resultado_nombre
+                    ? `Ya podés descargar el informe técnico (${solicitud.resultado_nombre}) desde Mis Servicios.`
+                    : `El CIT emitió el resultado técnico de tu solicitud #${id}.`),
             enlace: "/mis-servicios",
             referencia_tipo: "solicitud",
             referencia_id: id,
@@ -335,7 +396,9 @@ export const adjuntarResultado = async (
         await mailService.sendSolicitudStatusEmail(
             user.email,
             id,
-            "Finalizada — Informe disponible",
+            debeFinalizar
+                ? `Finalizada — ${etiquetaDictamen}`
+                : etiquetaDictamen,
         );
     }
 

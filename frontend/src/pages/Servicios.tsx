@@ -6,6 +6,7 @@ import { Badge, badgeVariantPorEstado } from "../components/ui/Badge";
 import { Button } from "../components/ui/Button";
 import { Card } from "../components/ui/Card";
 import { EmptyState } from "../components/ui/EmptyState";
+import { Modal } from "../components/ui/Modal";
 import { PageHeader } from "../components/ui/PageHeader";
 import { SearchFilterBar } from "../components/ui/SearchFilterBar";
 import { Skeleton } from "../components/ui/Skeleton";
@@ -13,12 +14,12 @@ import { useAuth } from "../context/useAuth";
 import type { Sector, Servicio, Solicitud } from "../domain/entidades";
 import { getApiError } from "../domain/errors";
 import { esPersonalCIT } from "../domain/roles";
-import { env } from "../lib/env";
 import { formatearPrecio, obtenerNombreVisible } from "../lib/formatters";
 import {
   getSectores,
   SECTORES_OFICIALES_CIT,
 } from "../services/catalogosService";
+import { uploadImagen, validateImageFile } from "../services/mediaService";
 import {
   createServicio,
   deleteServicio,
@@ -43,11 +44,6 @@ const INITIAL_FORM: FormularioServicio = {
 };
 
 const ESTADOS_ACTIVOS = new Set(["PENDIENTE", "APROBADO", "ACEPTADA"]);
-
-const construirEnlaceWhatsAppServicio = (nombreServicio: string): string =>
-  `https://wa.me/${env.citWhatsappNumber}?text=${encodeURIComponent(
-    `Hola CIT Formosa, quiero consultar sobre el servicio "${nombreServicio}" publicado en CITio.`,
-  )}`;
 
 const iconoPorSector = (codigo?: string): string => {
   const upper = (codigo ?? "").toUpperCase();
@@ -78,6 +74,8 @@ export default function Servicios() {
   // Alta de nuevo servicio (exclusivo CIT/Admin)
   const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState<FormularioServicio>(INITIAL_FORM);
+  const [imagenFile, setImagenFile] = useState<File | null>(null);
+  const [imagenPreview, setImagenPreview] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
   // Estado de contratación por servicio
@@ -149,6 +147,26 @@ export default function Servicios() {
     setForm((prev) => ({ ...prev, [name]: value }));
   };
 
+  const handleImagenFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    setError("");
+    const file = e.target.files?.[0] ?? null;
+    if (!file) {
+      setImagenFile(null);
+      setImagenPreview(null);
+      return;
+    }
+    const errMsg = validateImageFile(file);
+    if (errMsg) {
+      setError(errMsg);
+      e.target.value = "";
+      setImagenFile(null);
+      setImagenPreview(null);
+      return;
+    }
+    setImagenFile(file);
+    setImagenPreview(URL.createObjectURL(file));
+  };
+
   const handleCreate = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setError("");
@@ -170,14 +188,21 @@ export default function Servicios() {
 
     setSaving(true);
     try {
+      let imagenUrlFinal = form.servicio_img.trim() || undefined;
+      if (imagenFile) {
+        imagenUrlFinal = await uploadImagen(imagenFile);
+      }
+
       await createServicio({
         servicio_nombre: nombre,
         servicio_description: descripcion,
         servicio_precio: precio,
         sector: form.sector,
-        servicio_img: form.servicio_img.trim() || undefined,
+        servicio_img: imagenUrlFinal,
       });
       setForm(INITIAL_FORM);
+      setImagenFile(null);
+      setImagenPreview(null);
       setShowForm(false);
       setFeedback("Servicio publicado correctamente en el catálogo.");
       await loadData();
@@ -283,87 +308,120 @@ export default function Servicios() {
         </Alert>
       )}
 
-      {/* Formulario de alta (exclusivo CIT / Admin) */}
-      {isCIT && showForm && (
-        <Card
-          header={
-            <h2 className="text-sm font-semibold text-cit-accent-emphasis">
-              Publicar nuevo servicio en el catálogo
-            </h2>
-          }
-        >
-          <form onSubmit={handleCreate} className="space-y-4">
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div>
-                <label
-                  htmlFor="servicio_nombre"
-                  className="mb-1 block text-xs font-medium text-gh-muted"
-                >
-                  Nombre del servicio *
-                </label>
-                <input
-                  id="servicio_nombre"
-                  name="servicio_nombre"
-                  required
-                  maxLength={120}
-                  placeholder="Ej. Análisis Coprológico Cuantitativo (HPG)"
-                  value={form.servicio_nombre}
-                  onChange={handleChange}
-                  className="input-base"
-                />
-              </div>
+      {/* Modal de alta de nuevo servicio (exclusivo CIT / Admin) */}
+      <Modal
+        open={isCIT && showForm}
+        onClose={() => {
+          if (!saving) setShowForm(false);
+        }}
+        title="Publicar nuevo servicio en el catálogo"
+      >
+        <form onSubmit={handleCreate} className="space-y-4">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <label
+                htmlFor="servicio_nombre"
+                className="mb-1 block text-xs font-medium text-gh-muted"
+              >
+                Nombre del servicio *
+              </label>
+              <input
+                id="servicio_nombre"
+                name="servicio_nombre"
+                required
+                maxLength={120}
+                placeholder="Ej. Análisis Coprológico Cuantitativo (HPG)"
+                value={form.servicio_nombre}
+                onChange={handleChange}
+                className="input-base"
+              />
+            </div>
 
-              <div>
-                <label
-                  htmlFor="servicio_precio"
-                  className="mb-1 block text-xs font-medium text-gh-muted"
-                >
-                  Arancel en ARS (0 para &ldquo;Consultar&rdquo;) *
-                </label>
-                <input
-                  id="servicio_precio"
-                  name="servicio_precio"
-                  required
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  placeholder="Precio"
-                  value={form.servicio_precio}
-                  onChange={handleChange}
-                  className="input-base"
-                />
-              </div>
+            <div>
+              <label
+                htmlFor="servicio_precio"
+                className="mb-1 block text-xs font-medium text-gh-muted"
+              >
+                Arancel en ARS (0 para &ldquo;Consultar&rdquo;) *
+              </label>
+              <input
+                id="servicio_precio"
+                name="servicio_precio"
+                required
+                type="number"
+                min="0"
+                step="0.01"
+                placeholder="Precio"
+                value={form.servicio_precio}
+                onChange={handleChange}
+                className="input-base"
+              />
+            </div>
 
-              <div>
-                <label
-                  htmlFor="sector"
-                  className="mb-1 block text-xs font-medium text-gh-muted"
-                >
-                  Área / Sector *
-                </label>
-                <select
-                  id="sector"
-                  name="sector"
-                  required
-                  value={form.sector}
-                  onChange={handleChange}
-                  className="input-base"
-                >
-                  <option value="">Seleccionar sector…</option>
-                  {sectores.map((sector) => (
-                    <option key={sector.id} value={sector.codigo}>
-                      {sector.nombre}
-                    </option>
-                  ))}
-                </select>
-              </div>
+            <div className="sm:col-span-2">
+              <label
+                htmlFor="sector"
+                className="mb-1 block text-xs font-medium text-gh-muted"
+              >
+                Área / Sector *
+              </label>
+              <select
+                id="sector"
+                name="sector"
+                required
+                value={form.sector}
+                onChange={handleChange}
+                className="input-base"
+              >
+                <option value="">Seleccionar sector…</option>
+                {sectores.map((sector) => (
+                  <option key={sector.id} value={sector.codigo}>
+                    {sector.nombre}
+                  </option>
+                ))}
+              </select>
+            </div>
 
-              <div>
+            <div className="sm:col-span-2 space-y-2 rounded-lg border border-gh-border bg-gh-canvas p-3">
+              <label
+                htmlFor="servicio_img_file"
+                className="block text-xs font-medium text-gh-text"
+              >
+                Subir imagen desde tu PC (PNG, JPG o WEBP — máx. 5 MB, opcional)
+              </label>
+              <input
+                id="servicio_img_file"
+                type="file"
+                accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp"
+                onChange={handleImagenFileChange}
+                className="block w-full text-xs text-gh-muted file:mr-4 file:rounded-md file:border-0 file:bg-gh-elevated file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-gh-text hover:file:bg-gh-border"
+              />
+              {imagenPreview && (
+                <div className="flex items-center gap-3 pt-1">
+                  <img
+                    src={imagenPreview}
+                    alt="Vista previa del servicio"
+                    className="h-16 w-24 rounded-md border border-gh-border object-cover"
+                  />
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => {
+                      setImagenFile(null);
+                      setImagenPreview(null);
+                    }}
+                  >
+                    Quitar imagen
+                  </Button>
+                </div>
+              )}
+              <div className="pt-1">
                 <label
                   htmlFor="servicio_img"
-                  className="mb-1 block text-xs font-medium text-gh-muted"
+                  className="mb-1 block text-[11px] text-gh-muted"
                 >
-                  URL de imagen o documentación (opcional)
+                  O pegá una URL de imagen externa (opcional)
                 </label>
                 <input
                   id="servicio_img"
@@ -372,45 +430,47 @@ export default function Servicios() {
                   placeholder="URL de imagen (opcional)"
                   value={form.servicio_img}
                   onChange={handleChange}
-                  className="input-base"
-                />
-              </div>
-
-              <div className="sm:col-span-2">
-                <label
-                  htmlFor="servicio_description"
-                  className="mb-1 block text-xs font-medium text-gh-muted"
-                >
-                  Descripción, características y requisitos de muestra *
-                </label>
-                <textarea
-                  id="servicio_description"
-                  name="servicio_description"
-                  required
-                  maxLength={350}
-                  rows={3}
-                  placeholder="Descripción del servicio"
-                  value={form.servicio_description}
-                  onChange={handleChange}
-                  className="input-base"
+                  className="input-base text-xs"
                 />
               </div>
             </div>
 
-            <div className="flex justify-end gap-2">
-              <Button
-                variant="secondary"
-                onClick={() => setShowForm(false)}
+            <div className="sm:col-span-2">
+              <label
+                htmlFor="servicio_description"
+                className="mb-1 block text-xs font-medium text-gh-muted"
               >
-                Cancelar
-              </Button>
-              <Button type="submit" loading={saving}>
-                {saving ? "Guardando…" : "Crear servicio"}
-              </Button>
+                Descripción, características y requisitos de muestra *
+              </label>
+              <textarea
+                id="servicio_description"
+                name="servicio_description"
+                required
+                maxLength={350}
+                rows={3}
+                placeholder="Descripción del servicio"
+                value={form.servicio_description}
+                onChange={handleChange}
+                className="input-base"
+              />
             </div>
-          </form>
-        </Card>
-      )}
+          </div>
+
+          <div className="flex justify-end gap-2 border-t border-gh-border pt-3">
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={saving}
+              onClick={() => setShowForm(false)}
+            >
+              Cancelar
+            </Button>
+            <Button type="submit" loading={saving}>
+              {saving ? "Guardando…" : "Crear servicio"}
+            </Button>
+          </div>
+        </form>
+      </Modal>
 
       {/* Barra de búsqueda y filtro por sector */}
       <SearchFilterBar
@@ -580,20 +640,6 @@ export default function Servicios() {
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2">
-                      <a
-                        href={construirEnlaceWhatsAppServicio(
-                          servicio.servicio_nombre,
-                        )}
-                        target="_blank"
-                        rel="noreferrer"
-                        aria-label={`Consultar por WhatsApp sobre ${servicio.servicio_nombre}`}
-                        title="Consultar por WhatsApp con el CIT"
-                        className="inline-flex items-center gap-1 rounded-md border border-cit-accent/50 bg-cit-accent/10 px-2.5 py-1.5 text-xs font-medium text-cit-accent-emphasis transition-colors hover:bg-cit-accent hover:text-white"
-                      >
-                        <span aria-hidden="true">💬</span>
-                        <span>WhatsApp</span>
-                      </a>
-
                       <Link
                         to={`/servicios/${servicio.id}`}
                         className="rounded-md border border-gh-border bg-gh-elevated px-2.5 py-1.5 text-xs font-medium text-gh-text transition-colors hover:border-gh-muted hover:bg-gh-border"

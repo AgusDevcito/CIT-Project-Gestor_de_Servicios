@@ -56,7 +56,11 @@ export const obtenerResumenMetricas = async (): Promise<ResumenMetricasDTO> => {
                 },
             },
         }),
-        InscripcionCapacitacion.count(),
+        InscripcionCapacitacion.count({
+            where: {
+                estado: { [Op.ne]: "RECHAZADO" },
+            },
+        }),
         ResenaServicio.findAll({
             attributes: ["calificacion"],
         }),

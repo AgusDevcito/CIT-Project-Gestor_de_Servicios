@@ -64,6 +64,7 @@ export type {
 } from "./servicios";
 
 export type {
+  DictamenResultadoSolicitud,
   Solicitud,
   SolicitudDTO,
   SolicitudItemResponseDTO,
@@ -107,6 +108,7 @@ export type {
   InscripcionCapacitacionDTO,
   PerfilDTO,
   PerfilResponseDTO,
+  SolicitarInscripcionInput,
   TipoPerfil,
   UsuarioDTO,
 } from "./perfil";
